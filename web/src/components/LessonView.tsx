@@ -3,6 +3,7 @@ import type { Lesson } from '../data';
 import { lessonKey, progressStore } from '../progress';
 import { useProgress } from '../useProgress';
 import { SwipeCard, type Exit } from './SwipeCard';
+import { ConfirmButton } from './ConfirmButton';
 
 interface Props {
   lesson: Lesson;
@@ -46,6 +47,9 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
 
   const reloadAll = () => progressStore.clear(uid, read.map(c => c.id)).catch(console.error);
   const restoreDeleted = () => progressStore.clear(uid, deleted.map(c => c.id)).catch(console.error);
+  // Clears every card in this lesson (read and deleted) and the lesson's Done flag.
+  const resetLesson = () =>
+    progressStore.clear(uid, [...lesson.cards.map(c => c.id), lessonKey(lesson.id)]).catch(console.error);
   const finishLesson = async () => {
     await progressStore.set(uid, lessonKey(lesson.id), 'done').catch(console.error);
     onBack();
@@ -70,6 +74,12 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
         <span className="chip read">{read.length} read</span>
         {deleted.length > 0 && <span className="chip gray">{deleted.length} deleted</span>}
         <button className="btn ghost small" onClick={reloadAll} disabled={read.length === 0}>↻ Reload all cards</button>
+        <ConfirmButton
+          className="btn ghost small"
+          label="⟲ Reset lesson"
+          confirmLabel="Reset this lesson?"
+          onConfirm={resetLesson}
+        />
         {deleted.length > 0 && <button className="btn ghost small" onClick={restoreDeleted}>Restore deleted</button>}
       </div>
 

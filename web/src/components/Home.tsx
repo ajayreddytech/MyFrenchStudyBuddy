@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ConfirmButton } from './ConfirmButton';
 import type { AppUser } from '../auth';
 import { lessons } from '../data';
 import { lessonKey, progressStore } from '../progress';
@@ -108,6 +109,16 @@ export function Home({ user, onOpen, onTest, onLogout }: Props) {
                       <span className="chip">{left} left</span>
                       <span className="chip read">{red} read</span>
                       {deleted > 0 && <span className="chip gray">{deleted} deleted</span>}
+                      {(red > 0 || deleted > 0 || done) && (
+                        <ConfirmButton
+                          className="btn ghost small"
+                          label="⟲ Reset"
+                          confirmLabel="Reset lesson?"
+                          onConfirm={() =>
+                            progressStore.clear(user.uid, [...l.cards.map(c => c.id), lessonKey(l.id)]).catch(console.error)
+                          }
+                        />
+                      )}
                     </div>
                     <div className="lesson-actions">
                       <button className="btn primary" onClick={() => onOpen(l.id)}>Study</button>
