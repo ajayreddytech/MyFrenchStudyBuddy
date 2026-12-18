@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Lesson } from '../data';
 import { lessonKey, progressStore } from '../progress';
 import { useProgress } from '../useProgress';
@@ -30,6 +30,19 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
       progressStore.set(uid, top.id, kind === 'delete' ? 'deleted' : 'read').catch(console.error);
     }, 280);
   };
+
+  // Keyboard: ← or → or Enter marks the card read.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Enter') {
+        e.preventDefault();
+        decide(e.key === 'ArrowLeft' ? 'left' : 'right');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   const reloadAll = () => progressStore.clear(uid, read.map(c => c.id)).catch(console.error);
   const restoreDeleted = () => progressStore.clear(uid, deleted.map(c => c.id)).catch(console.error);
@@ -93,7 +106,7 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
             <button className="ctrl delete-btn" onClick={() => decide('delete')} aria-label="Delete card">🗑 Delete</button>
             <button className="ctrl read-btn" onClick={() => decide('right')} aria-label="Mark read, right">Read ▶</button>
           </div>
-          <p className="hint">Swipe or tap left or right to mark a card read. Delete removes it for good.</p>
+          <p className="hint">← / → / Enter or swipe marks a card read. Tap Delete to remove it for good.</p>
         </>
       )}
     </div>
