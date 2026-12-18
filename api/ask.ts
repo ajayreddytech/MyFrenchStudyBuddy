@@ -3,7 +3,7 @@
 
 declare const process: { env: Record<string, string | undefined> };
 
-const MODEL = 'gemini-2.5-flash';
+const MODEL = 'gemini-3.5-flash-lite';
 const MAX_QUESTION = 500;
 
 const SYSTEM = `You are a patient French tutor helping an English-speaking learner.
@@ -58,7 +58,7 @@ export default async function handler(req: any, res: any) {
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM }] },
         contents: [{ role: 'user', parts: [{ text: `${cardContext(card)}\n\nLearner's question: ${question}` }] }],
-        generationConfig: { maxOutputTokens: 600, temperature: 0.4, thinkingConfig: { thinkingBudget: 0 } },
+        generationConfig: { maxOutputTokens: 600, temperature: 0.4 },
       }),
     });
 

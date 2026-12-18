@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import type { Card } from '../data';
 import { askGemini } from '../gemini';
+import { MicIcon, SendIcon, SparkIcon, StopIcon } from './Icons';
 
 // Minimal typing for the browser's speech recognition (not in the default TS DOM lib).
 interface SpeechRecognitionLike {
@@ -15,7 +16,7 @@ interface SpeechRecognitionLike {
 }
 type SpeechCtor = new () => SpeechRecognitionLike;
 
-const SpeechRecognitionAPI: SpeechCtor | null =
+export const SpeechRecognitionAPI: SpeechCtor | null =
   typeof window !== 'undefined'
     ? ((window as unknown as { SpeechRecognition?: SpeechCtor; webkitSpeechRecognition?: SpeechCtor }).SpeechRecognition ??
       (window as unknown as { webkitSpeechRecognition?: SpeechCtor }).webkitSpeechRecognition ??
@@ -88,38 +89,46 @@ export function AskBox({ card }: { card: Card }) {
     }
   };
 
-  // Keep pointer presses inside the box from starting a swipe on the card.
-  const stop = (e: React.PointerEvent) => e.stopPropagation();
+  // Keep presses inside the box from starting a swipe on the card.
+  const stop = (e: PointerEvent) => e.stopPropagation();
 
   return (
-    <div className="ask-box" onPointerDown={stop}>
+    <section className="ask" onPointerDown={stop} aria-label="Ask AI about this card">
+      <header className="ask-head">
+        <span className="ask-badge"><SparkIcon size={14} /> Ask AI</span>
+        <span className="ask-sub">Questions about this card</span>
+      </header>
+
       <form className="ask-form" onSubmit={ask}>
-        <input
-          className="ask-input"
-          type="text"
-          value={question}
-          placeholder={listening ? 'Listening…' : 'Ask about this card…'}
-          onChange={e => setQuestion(e.target.value)}
-          aria-label="Ask about this card"
-        />
-        {SpeechRecognitionAPI && (
-          <button
-            type="button"
-            className={`ask-mic${listening ? ' on' : ''}`}
-            onClick={toggleMic}
-            aria-label={listening ? 'Stop listening' : 'Speak your question'}
-            title={listening ? 'Stop listening' : 'Speak your question'}
-          >
-            {listening ? '⏹' : '🎤'}
-          </button>
-        )}
+        <div className={`ask-field${listening ? ' listening' : ''}`}>
+          <input
+            type="text"
+            value={question}
+            placeholder={listening ? 'Listening…' : 'e.g. Why is it la France?'}
+            onChange={e => setQuestion(e.target.value)}
+            aria-label="Ask about this card"
+          />
+          {SpeechRecognitionAPI && (
+            <button
+              type="button"
+              className={`ask-mic${listening ? ' on' : ''}`}
+              onClick={toggleMic}
+              aria-label={listening ? 'Stop listening' : 'Speak your question'}
+              title={listening ? 'Stop listening' : 'Speak your question'}
+            >
+              {listening ? <StopIcon size={14} /> : <MicIcon size={18} />}
+            </button>
+          )}
+        </div>
         <button type="submit" className="ask-send" disabled={loading || !question.trim()}>
-          {loading ? 'Asking…' : 'Ask'}
+          <SendIcon size={16} />
+          <span>{loading ? 'Asking…' : 'Ask'}</span>
         </button>
       </form>
 
       {error && <p className="ask-error">{error}</p>}
+      {loading && <div className="ask-answer loading">Thinking…</div>}
       {answer && <div className="ask-answer">{answer}</div>}
-    </div>
+    </section>
   );
 }

@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import type { Lesson } from '../data';
 import { lessonKey, progressStore } from '../progress';
 import { useProgress } from '../useProgress';
+import { playFrench } from '../speech';
 import { SwipeCard, type Exit } from './SwipeCard';
 import { ConfirmButton } from './ConfirmButton';
-import { playFrench } from '../speech';
 
 interface Props {
   lesson: Lesson;
@@ -54,13 +54,20 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
     }, 280);
   };
 
-  // Keyboard: ← undo, → or Enter mark read.
+  // Each time a new card comes to the top, play its French word (like pressing Listen).
+  const topId = active[0]?.id;
+  useEffect(() => {
+    const top = active[0];
+    if (top) playFrench(top.fr, false);
+    // Runs only when the top card changes, not on every re-render.
+  }, [topId]);
+
+  // Keyboard: ← undo, → or Enter mark read, ↑ listen, ↓ slow. Keys typed in the Ask box are left alone.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat) return;
-      // Typing or pressing buttons in the Ask box must not swipe the card.
       const target = e.target as HTMLElement | null;
-      if (target?.closest?.('.ask-box, input, textarea, [contenteditable="true"]')) return;
+      if (target?.closest?.('.ask, input, textarea, [contenteditable="true"]')) return;
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
         decide('undo');
@@ -95,48 +102,57 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
     onBack();
   };
 
+  const pct = lesson.cards.length ? Math.round(((read.length + deleted.length) / lesson.cards.length) * 100) : 0;
+
   return (
-    <div className="page lesson-page">
-      <header className="lesson-top">
-        <button className="btn ghost small" onClick={onBack}>← Lessons</button>
-        <div className="lesson-title">
+    <div className="lesson-page">
+      <header className="lv-header">
+        <button className="btn ghost lv-back" onClick={onBack}>← Lessons</button>
+        <div className="lv-title">
+          <span className="eyebrow">{lesson.book}</span>
           <h2>{lesson.label}</h2>
           <p className="muted">{lesson.subtitle}</p>
         </div>
-        <div className="lesson-top-actions">
-          <button className="btn ghost small" onClick={onTest}>📝 Test</button>
-          <button className="btn success small" onClick={finishLesson}>✓ Lesson done</button>
+        <div className="lv-actions">
+          <button className="btn test-btn" onClick={onTest}>📝 Test this lesson</button>
+          <button className="btn success" onClick={finishLesson}>✓ Lesson done</button>
         </div>
       </header>
 
-      <div className="counts">
-        <span className="chip">{remaining.length} left</span>
-        <span className="chip read">{read.length} read</span>
-        {deleted.length > 0 && <span className="chip gray">{deleted.length} deleted</span>}
-        <button className="btn ghost small" onClick={reloadAll} disabled={read.length === 0}>↻ Reload all cards</button>
-        <ConfirmButton
-          className="btn ghost small"
-          label="⟲ Reset lesson"
-          confirmLabel="Reset this lesson?"
-          onConfirm={resetLesson}
-        />
-        {deleted.length > 0 && <button className="btn ghost small" onClick={restoreDeleted}>Restore deleted</button>}
+      <div className="lv-bar">
+        <div className="lv-progress">
+          <div className="lv-progress-track"><div style={{ width: `${pct}%` }} /></div>
+          <div className="lv-stats">
+            <span className="chip">{remaining.length} left</span>
+            <span className="chip read">{read.length} read</span>
+            {deleted.length > 0 && <span className="chip gray">{deleted.length} deleted</span>}
+          </div>
+        </div>
+        <div className="lv-tools">
+          <button className="btn ghost small" onClick={reloadAll} disabled={read.length === 0}>↻ Reload read</button>
+          {deleted.length > 0 && <button className="btn ghost small" onClick={restoreDeleted}>Restore deleted</button>}
+          <ConfirmButton
+            className="btn ghost small"
+            label="⟲ Reset lesson"
+            confirmLabel="Reset this lesson?"
+            onConfirm={resetLesson}
+          />
+        </div>
       </div>
 
       {remaining.length === 0 ? (
         <div className="done">
           <div className="done-icon">🎉</div>
           <h3>All cards done</h3>
-          <p className="muted">Reload the cards to revise, or mark the lesson done.</p>
+          <p className="muted">Reload the read cards to revise, or mark the lesson done.</p>
           <div className="done-actions">
-            <button className="btn primary" onClick={reloadAll} disabled={read.length === 0}>↻ Reload all cards</button>
+            <button className="btn primary" onClick={reloadAll} disabled={read.length === 0}>↻ Reload read cards</button>
             <button className="btn success" onClick={finishLesson}>✓ Lesson done</button>
-            <button className="btn ghost" onClick={onBack}>Back to lessons</button>
           </div>
         </div>
       ) : (
         <>
-          <div className="deck">
+          <main className="deck">
             {[...stack].reverse().map((card, rev) => {
               const depth = stack.length - 1 - rev;
               return (
@@ -150,20 +166,23 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
                 />
               );
             })}
-          </div>
-          <div className="controls">
-            <button
-              className="ctrl undo-btn"
-              onClick={() => decide('undo')}
-              disabled={history.length === 0}
-              aria-label="Undo: bring back last read card"
-            >
-              ↩ Undo
-            </button>
-            <button className="ctrl delete-btn" onClick={() => decide('delete')} aria-label="Delete card">🗑 Delete</button>
-            <button className="ctrl read-btn" onClick={() => decide('right')} aria-label="Mark read">Read ▶</button>
-          </div>
-          <p className="hint">↑ listen · ↓ slow · ← undo · → or Enter read · Delete removes for good</p>
+          </main>
+
+          <footer className="lv-footer">
+            <div className="controls">
+              <button
+                className="ctrl undo-btn"
+                onClick={() => decide('undo')}
+                disabled={history.length === 0}
+                aria-label="Undo: bring back last read card"
+              >
+                ↩ Undo
+              </button>
+              <button className="ctrl delete-btn" onClick={() => decide('delete')} aria-label="Delete card">🗑 Delete</button>
+              <button className="ctrl read-btn" onClick={() => decide('right')} aria-label="Mark read">Read ▶</button>
+            </div>
+            <p className="hint">↑ listen · ↓ slow · ← undo · → or Enter read · Delete removes for good</p>
+          </footer>
         </>
       )}
     </div>

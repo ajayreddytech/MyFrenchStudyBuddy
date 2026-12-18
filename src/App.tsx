@@ -5,13 +5,27 @@ import { Home } from './components/Home';
 import { BookView } from './components/BookView';
 import { LessonView } from './components/LessonView';
 import { TestPanel } from './components/TestPanel';
-import { lessonById } from './data';
+import { lessons, lessonById } from './data';
 
 type View =
   | { kind: 'home' }
   | { kind: 'book'; book: string }
   | { kind: 'lesson'; lessonId: string }
-  | { kind: 'test'; lessonId: string | null; back: View };
+  | { kind: 'test'; scope: TestScope; back: View };
+
+// What a test covers: one lesson, a whole book, or every book.
+type TestScope = { type: 'lesson'; lessonId: string } | { type: 'book'; book: string } | { type: 'all' };
+
+function scopeCards(scope: TestScope) {
+  if (scope.type === 'lesson') return lessonById(scope.lessonId)?.cards ?? [];
+  if (scope.type === 'book') return lessons.filter(l => l.book === scope.book).flatMap(l => l.cards);
+  return lessons.flatMap(l => l.cards);
+}
+function scopeTitle(scope: TestScope) {
+  if (scope.type === 'lesson') return lessonById(scope.lessonId)?.label ?? 'Lesson';
+  if (scope.type === 'book') return scope.book;
+  return 'All books';
+}
 
 export default function App() {
   const { user, loading, logout } = useAuth();
@@ -32,7 +46,7 @@ export default function App() {
         lesson={lesson}
         uid={user.uid}
         onBack={() => setView({ kind: 'book', book })}
-        onTest={() => setView({ kind: 'test', lessonId: lesson.id, back: base })}
+        onTest={() => setView({ kind: 'test', scope: { type: 'lesson', lessonId: lesson.id }, back: base })}
       />
     );
   } else if (base.kind === 'book') {
@@ -42,7 +56,11 @@ export default function App() {
         uid={user.uid}
         onClose={() => setView({ kind: 'home' })}
         onOpenLesson={id => setView({ kind: 'lesson', lessonId: id })}
-        onTest={id => setView({ kind: 'test', lessonId: id, back: base })}
+        onTest={id => setView({
+          kind: 'test',
+          scope: id ? { type: 'lesson', lessonId: id } : { type: 'book', book: base.book },
+          back: base,
+        })}
       />
     );
   } else {
@@ -50,7 +68,7 @@ export default function App() {
       <Home
         user={user}
         onOpenBook={book => setView({ kind: 'book', book })}
-        onTest={id => setView({ kind: 'test', lessonId: id, back: { kind: 'home' } })}
+        onTest={() => setView({ kind: 'test', scope: { type: 'all' }, back: { kind: 'home' } })}
         onLogout={logout}
       />
     );
@@ -61,7 +79,8 @@ export default function App() {
       {screen}
       {view.kind === 'test' && (
         <TestPanel
-          lessonLabel={view.lessonId ? lessonById(view.lessonId)?.label ?? '' : 'All books'}
+          title={scopeTitle(view.scope)}
+          cards={scopeCards(view.scope)}
           onClose={() => setView(view.back)}
         />
       )}

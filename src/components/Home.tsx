@@ -89,7 +89,14 @@ export function Home({ user, onOpenBook, onTest, onLogout }: Props) {
             const pct = cards.length ? Math.round(((read + deleted) / cards.length) * 100) : 0;
             const done = progress[bookKey(book)] === 'done';
             return (
-              <article key={book} className={`book-cover${done ? ' is-done' : ''}`}>
+              <article
+                key={book}
+                className={`book-cover${done ? ' is-done' : ''}`}
+                role="button"
+                tabIndex={0}
+                onClick={() => onOpenBook(book)}
+                onKeyDown={e => { if (e.key === 'Enter') onOpenBook(book); }}
+              >
                 <div className="cover-spine" />
                 <div className="cover-body">
                   <div className="cover-top">
@@ -107,13 +114,18 @@ export function Home({ user, onOpenBook, onTest, onLogout }: Props) {
                     {deleted > 0 && <span className="chip gray">{deleted} deleted</span>}
                   </div>
                   <div className="cover-actions">
-                    <button className="btn primary" onClick={() => onOpenBook(book)}>Open book</button>
+                    <span className="btn primary cover-open">Open book →</span>
                   </div>
                 </div>
               </article>
             );
           })}
       </div>
+
+      <footer className="site-foot">
+        <span>French Study Buddy · {totalCards} cards · {lessons.length} lessons</span>
+        <span className="muted">Tap a book to open it · Tap a lesson to study it</span>
+      </footer>
 
       {books.every(b => !visible(progress[bookKey(b)] === 'done')) && (
         <div className="empty">

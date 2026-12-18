@@ -37,13 +37,15 @@ export function SwipeCard({ card, isTop, depth, exit, onSwipe }: Props) {
   else if (exit === 'right') transform = 'translate(130vw, 40px) rotate(22deg)';
   else if (exit === 'delete') transform = 'translate(0, 120vh) scale(.85)';
   else if (isTop) transform = `translateX(${dx}px) rotate(${dx / 18}deg)`;
-  else transform = `translateY(${depth * 12}px) scale(${1 - depth * 0.05})`;
+  else transform = `translateY(${depth * 14}px) scale(${1 - depth * 0.04})`;
 
+  // Cards behind the top one stay fully opaque (only dimmed), so the next card never shows through the top one.
   const style: CSSProperties = {
     transform,
     zIndex: 10 - depth,
     transition: start.current !== null || (isTop && dx !== 0 && !exit) ? 'none' : 'transform .28s cubic-bezier(.2,.8,.2,1), opacity .28s',
-    opacity: exit ? 0 : 1 - depth * 0.15,
+    opacity: exit ? 0 : 1,
+    filter: depth ? `brightness(${1 - depth * 0.22})` : undefined,
     pointerEvents: isTop && !exit ? 'auto' : 'none',
   };
   const tint = isTop && dx !== 0 ? Math.min(Math.abs(dx) / 160, 0.45) : 0;
