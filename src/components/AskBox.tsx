@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import type { Card } from '../data';
-import { askGemini } from '../gemini';
+import { askGemini, cleanSpeech } from '../gemini';
 import { MicIcon, SendIcon, SparkIcon, StopIcon } from './Icons';
 
 // Minimal typing for the browser's speech recognition (not in the default TS DOM lib).
@@ -30,8 +30,12 @@ export function AskBox({ card }: { card: Card }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
+  const [cleaning, setCleaning] = useState(false);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // What was in the box before the mic started, and what the mic heard.
+  const beforeMic = useRef('');
+  const heard = useRef('');
 
   // Stop the mic and any pending request if the card leaves the screen.
   useEffect(() => () => {
@@ -39,38 +43,10 @@ export function AskBox({ card }: { card: Card }) {
     abortRef.current?.abort();
   }, []);
 
-  const toggleMic = () => {
-    if (!SpeechRecognitionAPI) return;
-    if (listening) {
-      recRef.current?.stop();
-      return;
-    }
-    const rec = new SpeechRecognitionAPI();
-    rec.lang = 'en-US';
-    rec.continuous = false;
-    rec.interimResults = true;
-    const base = question.trim() ? `${question.trim()} ` : '';
-    rec.onresult = e => {
-      let text = '';
-      for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript;
-      setQuestion(base + text.trim());
-    };
-    rec.onerror = () => setListening(false);
-    rec.onend = () => {
-      setListening(false);
-      recRef.current = null;
-    };
-    recRef.current = rec;
-    setError('');
-    setListening(true);
-    rec.start();
-  };
-
-  const ask = async (e?: FormEvent) => {
-    e?.preventDefault();
-    const q = question.trim();
-    if (!q || loading) return;
-    recRef.current?.stop();
+  // Sends a question to Gemini for this card.
+  const runAsk = async (text: string) => {
+    const q = text.trim();
+    if (!q) return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -89,8 +65,67 @@ export function AskBox({ card }: { card: Card }) {
     }
   };
 
+  // Mic: the learner may mix English and French, and spell words out. When they stop, the
+  // transcript is cleaned up into the question they meant, shown in the box, and asked.
+  const finishSpeech = async () => {
+    const spoken = heard.current.trim();
+    recRef.current = null;
+    setListening(false);
+    if (!spoken) return;
+    const raw = `${beforeMic.current}${beforeMic.current && !beforeMic.current.endsWith(' ') ? ' ' : ''}${spoken}`.trim();
+    setQuestion(raw);
+    setCleaning(true);
+    setError('');
+    try {
+      const cleaned = await cleanSpeech(card, raw);
+      setQuestion(cleaned);
+      await runAsk(cleaned);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not understand the speech.');
+    } finally {
+      setCleaning(false);
+    }
+  };
+
+  const toggleMic = () => {
+    if (!SpeechRecognitionAPI || cleaning) return;
+    if (listening) {
+      recRef.current?.stop();
+      return;
+    }
+    const rec = new SpeechRecognitionAPI();
+    // English is the base language; French words are cleaned up after listening.
+    rec.lang = 'en-US';
+    rec.continuous = false;
+    rec.interimResults = true;
+    beforeMic.current = question.trim();
+    heard.current = '';
+    rec.onresult = e => {
+      let text = '';
+      for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript;
+      heard.current = text;
+      const base = beforeMic.current ? `${beforeMic.current} ` : '';
+      setQuestion(base + text.trim());
+    };
+    rec.onerror = () => { setListening(false); recRef.current = null; };
+    rec.onend = () => { void finishSpeech(); };
+    recRef.current = rec;
+    setError('');
+    setAnswer('');
+    setListening(true);
+    rec.start();
+  };
+
+  const ask = (e?: FormEvent) => {
+    e?.preventDefault();
+    if (loading || cleaning) return;
+    recRef.current?.stop();
+    void runAsk(question);
+  };
+
   // Keep presses inside the box from starting a swipe on the card.
   const stop = (e: PointerEvent) => e.stopPropagation();
+  const busy = loading || cleaning;
 
   return (
     <section className="ask" onPointerDown={stop} aria-label="Ask AI about this card">
@@ -104,7 +139,7 @@ export function AskBox({ card }: { card: Card }) {
           <input
             type="text"
             value={question}
-            placeholder={listening ? 'Listening…' : 'e.g. Why is it la France?'}
+            placeholder={listening ? 'Listening…' : cleaning ? 'Understanding your question…' : 'e.g. Why is it la France?'}
             onChange={e => setQuestion(e.target.value)}
             aria-label="Ask about this card"
           />
@@ -113,6 +148,7 @@ export function AskBox({ card }: { card: Card }) {
               type="button"
               className={`ask-mic${listening ? ' on' : ''}`}
               onClick={toggleMic}
+              disabled={cleaning}
               aria-label={listening ? 'Stop listening' : 'Speak your question'}
               title={listening ? 'Stop listening' : 'Speak your question'}
             >
@@ -120,15 +156,28 @@ export function AskBox({ card }: { card: Card }) {
             </button>
           )}
         </div>
-        <button type="submit" className="ask-send" disabled={loading || !question.trim()}>
+        <button type="submit" className="ask-send" disabled={busy || !question.trim()}>
           <SendIcon size={16} />
-          <span>{loading ? 'Asking…' : 'Ask'}</span>
+          <span>{cleaning ? 'Checking…' : loading ? 'Asking…' : 'Ask'}</span>
         </button>
       </form>
 
-      {error && <p className="ask-error">{error}</p>}
+      {error && (
+        <div className="ask-error">
+          <span>{error}</span>
+          <button className="ask-close" onClick={() => setError('')} aria-label="Close message">✕</button>
+        </div>
+      )}
       {loading && <div className="ask-answer loading">Thinking…</div>}
-      {answer && <div className="ask-answer">{answer}</div>}
+      {answer && (
+        <div className="ask-answer">
+          <div className="ask-answer-head">
+            <span>Answer</span>
+            <button className="ask-close" onClick={() => setAnswer('')} aria-label="Close answer">✕</button>
+          </div>
+          <p>{answer}</p>
+        </div>
+      )}
     </section>
   );
 }

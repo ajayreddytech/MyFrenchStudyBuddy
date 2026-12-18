@@ -109,13 +109,13 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
       <header className="lv-header">
         <button className="btn ghost lv-back" onClick={onBack}>← Lessons</button>
         <div className="lv-title">
-          <span className="eyebrow">{lesson.book}</span>
+          <span className="eyebrow lv-long">{lesson.book}</span>
           <h2>{lesson.label}</h2>
-          <p className="muted">{lesson.subtitle}</p>
+          <p className="muted lv-long">{lesson.subtitle}</p>
         </div>
         <div className="lv-actions">
-          <button className="btn test-btn" onClick={onTest}>📝 Test this lesson</button>
-          <button className="btn success" onClick={finishLesson}>✓ Lesson done</button>
+          <button className="btn test-btn" onClick={onTest}>📝 Test<span className="lv-long"> this lesson</span></button>
+          <button className="btn success" onClick={finishLesson}>✓<span className="lv-long"> Lesson</span> done</button>
         </div>
       </header>
 
@@ -129,7 +129,7 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
           </div>
         </div>
         <div className="lv-tools">
-          <button className="btn ghost small" onClick={reloadAll} disabled={read.length === 0}>↻ Reload read</button>
+          <button className="btn ghost small" onClick={reloadAll} disabled={read.length === 0}>↻<span className="lv-long"> Reload read</span></button>
           {deleted.length > 0 && <button className="btn ghost small" onClick={restoreDeleted}>Restore deleted</button>}
           <ConfirmButton
             className="btn ghost small"
@@ -163,6 +163,7 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
                   depth={depth}
                   exit={exiting?.id === card.id ? exiting.kind : null}
                   onSwipe={dir => decide(dir === 'left' ? 'undo' : 'right')}
+                  onDelete={depth === 0 ? () => decide('delete') : undefined}
                 />
               );
             })}
@@ -174,14 +175,29 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
                 className="ctrl undo-btn"
                 onClick={() => decide('undo')}
                 disabled={history.length === 0}
-                aria-label="Undo: bring back last read card"
+                aria-label="Undo: bring back last read card (left arrow)"
               >
-                ↩ Undo
+                <kbd>←</kbd> Undo
               </button>
-              <button className="ctrl delete-btn" onClick={() => decide('delete')} aria-label="Delete card">🗑 Delete</button>
-              <button className="ctrl read-btn" onClick={() => decide('right')} aria-label="Mark read">Read ▶</button>
+              <button
+                className="ctrl listen-btn"
+                onClick={() => active[0] && playFrench(active[0].fr, false)}
+                aria-label="Listen (up arrow)"
+              >
+                <kbd>↑</kbd> Listen
+              </button>
+              <button
+                className="ctrl slow-btn"
+                onClick={() => active[0] && playFrench(active[0].fr, true)}
+                aria-label="Slow (down arrow)"
+              >
+                <kbd>↓</kbd> Slow
+              </button>
+              <button className="ctrl read-btn" onClick={() => decide('right')} aria-label="Mark read (right arrow)">
+                Read <kbd>→</kbd>
+              </button>
             </div>
-            <p className="hint">↑ listen · ↓ slow · ← undo · → or Enter read · Delete removes for good</p>
+            <p className="hint">Enter also marks read · Delete (top-right of the card) removes it for good</p>
           </footer>
         </>
       )}

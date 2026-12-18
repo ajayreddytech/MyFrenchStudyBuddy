@@ -11,9 +11,10 @@ interface Props {
   depth: number; // 0 = top card
   exit: Exit | null;
   onSwipe: (dir: 'left' | 'right') => void;
+  onDelete?: () => void; // Only the top card gets a delete button.
 }
 
-export function SwipeCard({ card, isTop, depth, exit, onSwipe }: Props) {
+export function SwipeCard({ card, isTop, depth, exit, onSwipe, onDelete }: Props) {
   const [dx, setDx] = useState(0);
   const start = useRef<number | null>(null);
 
@@ -76,6 +77,17 @@ export function SwipeCard({ card, isTop, depth, exit, onSwipe }: Props) {
 
         <AskBox card={card} />
       </div>
+      {isTop && onDelete && (
+        <button
+          className="card-delete"
+          aria-label="Delete card"
+          title="Delete card for good"
+          onPointerDown={e => e.stopPropagation()}
+          onClick={e => { e.stopPropagation(); onDelete(); }}
+        >
+          🗑
+        </button>
+      )}
     </div>
   );
 }

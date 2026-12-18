@@ -1,33 +1,70 @@
-// Server route: receives a card and a question from the app, asks Gemini, returns the answer.
-// The key lives in GEMINI_API_KEY on the server (Vercel env var or .env.local), never in the browser bundle.
+// Server route for the Ask box. The Gemini key stays here (GEMINI_API_KEY on Vercel or in .env.local).
+// Two tasks:
+//   task 'ask'   → answer the learner's question about one flashcard (short, accurate).
+//   task 'clean' → turn a spoken transcript (English + French, letters spelled out) into the question meant.
 
 declare const process: { env: Record<string, string | undefined> };
 
 const MODEL = 'gemini-3.5-flash-lite';
 const MAX_QUESTION = 500;
 
-const SYSTEM = `You are a patient French tutor helping an English-speaking learner.
-The learner is studying one flashcard at a time. Answer their question about the card they are viewing.
-Reply in plain English, briefly (about 120 words at most). Put French examples in italics and keep their accents correct.`;
+const ASK_SYSTEM = `You are a French tutor for an English speaker preparing for an exam. Accuracy matters more than anything.
+Use the card data you are given, plus well-established French grammar. If you are not certain, say so instead of guessing.
+Answer the learner's exact question directly, in at most 3 short sentences (or up to 4 short bullet points when listing).
+Give French with correct accents and articles. No preamble, no repeating the whole card, no long explanations.
+Think carefully before you answer, but output only the final short answer.`;
+
+const CLEAN_SYSTEM = `A French learner spoke a question into a microphone. Their speech recognition may mix English and French,
+may write French words as English sounds, or may write words letter by letter (for example "W E W H E E L" means "wheel").
+Using the card as context, rewrite exactly what the learner meant as ONE short question in English.
+Keep any French word in correct French spelling with accents. Do not answer the question. Output only the rewritten question.
+If the transcript is unclear, output it unchanged.`;
 
 interface CardInput {
-  fr: string;
-  en: string;
+  fr?: string;
+  en?: string;
   easy?: string;
+  ipa?: string;
   when?: string;
   lessonLabel?: string;
 }
 
-const str = (v: unknown, max = 300) => (typeof v === 'string' ? v.slice(0, max) : '');
+const str = (v: unknown, max = 600) => (typeof v === 'string' ? v.slice(0, max) : '');
 
+// Everything the card holds, so the answer has the full context.
 function cardContext(c: CardInput): string {
   return [
-    `Card French: ${str(c.fr)}`,
-    `Card English: ${str(c.en)}`,
+    `French: ${str(c.fr)}`,
+    `English: ${str(c.en)}`,
     c.easy ? `Easy pronunciation: ${str(c.easy)}` : '',
-    c.when ? `When to use: ${str(c.when)}` : '',
-    c.lessonLabel ? `Lesson: ${str(c.lessonLabel)}` : '',
+    c.ipa ? `IPA pronunciation: ${str(c.ipa)}` : '',
+    c.when ? `Usage note: ${str(c.when)}` : '',
+    c.lessonLabel ? `Lesson: ${str(c.lessonLabel, 120)}` : '',
   ].filter(Boolean).join('\n');
+}
+
+type GeminiResult = { text: string } | { error: string };
+
+async function callGemini(apiKey: string, system: string, text: string, maxOutputTokens: number, temperature: number): Promise<GeminiResult> {
+  const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: 'user', parts: [{ text }] }],
+      generationConfig: { maxOutputTokens, temperature },
+    }),
+  });
+  if (!upstream.ok) {
+    const detail = await upstream.text().catch(() => '');
+    return { error: `Gemini error ${upstream.status}${detail ? `: ${detail.slice(0, 200)}` : ''}` };
+  }
+  const data: any = await upstream.json();
+  const out: string = (data?.candidates?.[0]?.content?.parts ?? [])
+    .map((p: { text?: string }) => p.text ?? '')
+    .join('')
+    .trim();
+  return out ? { text: out } : { error: 'Gemini returned no answer. Try rephrasing.' };
 }
 
 // Vercel parses JSON bodies into req.body and provides res.status().json(); the local dev shim does the same.
@@ -45,39 +82,32 @@ export default async function handler(req: any, res: any) {
 
   const body = req.body ?? {};
   const card = (body.card ?? {}) as CardInput;
-  const question = str(body.question, MAX_QUESTION).trim();
-  if (!question || !str(card.fr)) {
-    res.status(400).json({ error: 'A card and a question are required.' });
+  if (!str(card.fr)) {
+    res.status(400).json({ error: 'A card is required.' });
     return;
   }
 
   try {
-    const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM }] },
-        contents: [{ role: 'user', parts: [{ text: `${cardContext(card)}\n\nLearner's question: ${question}` }] }],
-        generationConfig: { maxOutputTokens: 600, temperature: 0.4 },
-      }),
-    });
-
-    if (!upstream.ok) {
-      const detail = await upstream.text().catch(() => '');
-      res.status(502).json({ error: `Gemini error ${upstream.status}${detail ? `: ${detail.slice(0, 200)}` : ''}` });
+    if (body.task === 'clean') {
+      const transcript = str(body.transcript, MAX_QUESTION).trim();
+      if (!transcript) {
+        res.status(400).json({ error: 'Nothing was heard.' });
+        return;
+      }
+      const r = await callGemini(apiKey, CLEAN_SYSTEM, `Card:\n${cardContext(card)}\n\nTranscript: ${transcript}`, 120, 0);
+      if ('error' in r) { res.status(502).json({ error: r.error }); return; }
+      res.status(200).json({ question: r.text });
       return;
     }
 
-    const data: any = await upstream.json();
-    const answer: string = (data?.candidates?.[0]?.content?.parts ?? [])
-      .map((p: { text?: string }) => p.text ?? '')
-      .join('')
-      .trim();
-    if (!answer) {
-      res.status(502).json({ error: 'Gemini returned no answer. Try rephrasing the question.' });
+    const question = str(body.question, MAX_QUESTION).trim();
+    if (!question) {
+      res.status(400).json({ error: 'A question is required.' });
       return;
     }
-    res.status(200).json({ answer });
+    const r = await callGemini(apiKey, ASK_SYSTEM, `Card:\n${cardContext(card)}\n\nLearner's question: ${question}`, 400, 0.2);
+    if ('error' in r) { res.status(502).json({ error: r.error }); return; }
+    res.status(200).json({ answer: r.text });
   } catch {
     res.status(502).json({ error: 'Could not reach Gemini. Check your connection and try again.' });
   }

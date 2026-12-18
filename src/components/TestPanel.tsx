@@ -114,6 +114,13 @@ export function TestPanel({ title, cards, onClose }: Props) {
   const done = outcomes.length > index;
   const last = outcomes[index];
 
+  // A correct answer moves on by itself after a moment. A wrong answer waits, so the right answer can be read.
+  useEffect(() => {
+    if (phase !== 'run' || !done || !last?.correct) return;
+    const t = setTimeout(next, 700);
+    return () => clearTimeout(t);
+  }, [phase, done, last?.correct, index]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const pickOption = (opt: string) => {
     if (!q || done) return;
     const correct = q.skill === 'listen' ? opt === q.card.fr : opt === q.card.en;
@@ -196,6 +203,7 @@ export function TestPanel({ title, cards, onClose }: Props) {
                   onClick={() => setChosen(c => (on ? c.filter(x => x !== s.id) : [...c, s.id]))}
                   aria-pressed={on}
                 >
+                  <span className="skill-check" aria-hidden="true">{on ? '✓' : ''}</span>
                   <span className="skill-icon">{s.icon}</span>
                   <span className="skill-title">{s.title}</span>
                   <span className="skill-hint">{s.hint}</span>
