@@ -15,41 +15,72 @@ interface Props {
 export function LessonView({ lesson, uid, onBack, onTest }: Props) {
   const progress = useProgress(uid);
   const [exiting, setExiting] = useState<{ id: string; kind: Exit } | null>(null);
+  // Cards marked read in this session, most recent last. ← brings the latest one back.
+  const [history, setHistory] = useState<string[]>([]);
+  // A card brought back with ← is shown first until it is decided again.
+  const [front, setFront] = useState<string | null>(null);
 
-  const active = lesson.cards.filter(c => !progress[c.id]);
+  const remaining = lesson.cards.filter(c => !progress[c.id]);
+  const frontCard = front ? remaining.find(c => c.id === front) : undefined;
+  const active = frontCard ? [frontCard, ...remaining.filter(c => c.id !== front)] : remaining;
   const read = lesson.cards.filter(c => progress[c.id] === 'read');
   const deleted = lesson.cards.filter(c => progress[c.id] === 'deleted');
   const stack = active.slice(0, 3);
 
-  // Animate the card out, then save: 'read' for swipe/tap left or right, 'deleted' for delete.
-  const decide = (kind: Exit) => {
+  // → / swipe right / Enter: mark the top card read. Delete: remove it for good.
+  // ← / swipe left: bring back the most recent card read in this session.
+  const decide = (kind: Exit | 'undo') => {
+    if (kind === 'undo') {
+      const last = history[history.length - 1];
+      if (!last || exiting) return;
+      setHistory(h => h.slice(0, -1));
+      setFront(last);
+      progressStore.clear(uid, [last]).catch(console.error);
+      return;
+    }
     const top = active[0];
     if (!top || exiting) return;
     setExiting({ id: top.id, kind });
     setTimeout(() => {
       setExiting(null);
-      progressStore.set(uid, top.id, kind === 'delete' ? 'deleted' : 'read').catch(console.error);
+      setFront(null);
+      if (kind === 'delete') {
+        progressStore.set(uid, top.id, 'deleted').catch(console.error);
+      } else {
+        setHistory(h => [...h, top.id]);
+        progressStore.set(uid, top.id, 'read').catch(console.error);
+      }
     }, 280);
   };
 
-  // Keyboard: ← or → or Enter marks the card read.
+  // Keyboard: ← undo, → or Enter mark read.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat) return;
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Enter') {
+      if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        decide(e.key === 'ArrowLeft' ? 'left' : 'right');
+        decide('undo');
+      } else if (e.key === 'ArrowRight' || e.key === 'Enter') {
+        e.preventDefault();
+        decide('right');
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const reloadAll = () => progressStore.clear(uid, read.map(c => c.id)).catch(console.error);
+  const reloadAll = () => {
+    setHistory([]);
+    setFront(null);
+    progressStore.clear(uid, read.map(c => c.id)).catch(console.error);
+  };
   const restoreDeleted = () => progressStore.clear(uid, deleted.map(c => c.id)).catch(console.error);
   // Clears every card in this lesson (read and deleted) and the lesson's Done flag.
-  const resetLesson = () =>
+  const resetLesson = () => {
+    setHistory([]);
+    setFront(null);
     progressStore.clear(uid, [...lesson.cards.map(c => c.id), lessonKey(lesson.id)]).catch(console.error);
+  };
   const finishLesson = async () => {
     await progressStore.set(uid, lessonKey(lesson.id), 'done').catch(console.error);
     onBack();
@@ -70,7 +101,7 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
       </header>
 
       <div className="counts">
-        <span className="chip">{active.length} left</span>
+        <span className="chip">{remaining.length} left</span>
         <span className="chip read">{read.length} read</span>
         {deleted.length > 0 && <span className="chip gray">{deleted.length} deleted</span>}
         <button className="btn ghost small" onClick={reloadAll} disabled={read.length === 0}>↻ Reload all cards</button>
@@ -83,7 +114,7 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
         {deleted.length > 0 && <button className="btn ghost small" onClick={restoreDeleted}>Restore deleted</button>}
       </div>
 
-      {active.length === 0 ? (
+      {remaining.length === 0 ? (
         <div className="done">
           <div className="done-icon">🎉</div>
           <h3>All cards done</h3>
@@ -106,17 +137,24 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
                   isTop={depth === 0}
                   depth={depth}
                   exit={exiting?.id === card.id ? exiting.kind : null}
-                  onSwipe={dir => decide(dir)}
+                  onSwipe={dir => decide(dir === 'left' ? 'undo' : 'right')}
                 />
               );
             })}
           </div>
           <div className="controls">
-            <button className="ctrl read-btn" onClick={() => decide('left')} aria-label="Mark read, left">◀ Read</button>
+            <button
+              className="ctrl undo-btn"
+              onClick={() => decide('undo')}
+              disabled={history.length === 0}
+              aria-label="Undo: bring back last read card"
+            >
+              ↩ Undo
+            </button>
             <button className="ctrl delete-btn" onClick={() => decide('delete')} aria-label="Delete card">🗑 Delete</button>
-            <button className="ctrl read-btn" onClick={() => decide('right')} aria-label="Mark read, right">Read ▶</button>
+            <button className="ctrl read-btn" onClick={() => decide('right')} aria-label="Mark read">Read ▶</button>
           </div>
-          <p className="hint">← / → / Enter or swipe marks a card read. Tap Delete to remove it for good.</p>
+          <p className="hint">← undo last read · → or Enter read · Delete removes for good</p>
         </>
       )}
     </div>

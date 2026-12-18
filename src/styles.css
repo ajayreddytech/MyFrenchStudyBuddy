@@ -232,3 +232,5 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   .book-top { grid-template-columns: 1fr; text-align: center; }
   .book-top-actions { justify-content: center; }
 }
+.undo-btn { background: rgba(124, 92, 255, 0.18); border-color: rgba(124, 92, 255, 0.45); }
+.undo-btn:hover:not(:disabled) { background: rgba(124, 92, 255, 0.3); }
