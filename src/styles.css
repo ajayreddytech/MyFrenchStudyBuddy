@@ -102,7 +102,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .counts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: center; margin: 18px 0 8px; }
 
 .deck { position: relative; height: min(520px, 70vh); margin: 14px auto 0; width: min(560px, 100%); }
-.swipe-card { position: absolute; inset: 0; touch-action: none; user-select: none; cursor: grab; }
+.swipe-card { position: absolute; inset: 0; touch-action: pan-y; user-select: none; cursor: grab; }
 .swipe-card:active { cursor: grabbing; }
 .flash {
   height: 100%; border-radius: 26px; padding: 30px 28px; overflow-y: auto;

@@ -17,20 +17,40 @@ interface Props {
 export function SwipeCard({ card, isTop, depth, exit, onSwipe, onDelete }: Props) {
   const [dx, setDx] = useState(0);
   const start = useRef<number | null>(null);
+  // Where the touch began, and whether it began on a button or the Ask box (those keep their own taps).
+  const downInfo = useRef<{ touch: boolean; control: boolean }>({ touch: false, control: false });
+
+  const SWIPE_PX = 50; // a short, easy flick is enough to swipe
+  const TAP_PX = 10; // less movement than this counts as a tap
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (!isTop) return;
+    const target = e.target as HTMLElement | null;
+    const control = !!target?.closest?.('button, input, textarea, a, .ask');
+    // Buttons and the Ask box keep their own clicks and text selection, so they never start a swipe.
+    if (control) return;
+    downInfo.current = { touch: e.pointerType === 'touch', control };
     start.current = e.clientX;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
   const onPointerMove = (e: React.PointerEvent) => {
     if (start.current !== null) setDx(e.clientX - start.current);
   };
-  const onPointerUp = () => {
+  const onPointerUp = (e: React.PointerEvent) => {
     if (start.current === null) return;
+    const moved = e.clientX - start.current;
     start.current = null;
-    if (Math.abs(dx) > 110) onSwipe(dx < 0 ? 'left' : 'right');
     setDx(0);
+    if (Math.abs(moved) >= SWIPE_PX) {
+      onSwipe(moved < 0 ? 'left' : 'right');
+      return;
+    }
+    // On a phone, a tap on the left half acts like a left swipe (bring back) and on the right half like a right swipe (read).
+    const { touch, control } = downInfo.current;
+    if (touch && !control && Math.abs(moved) < TAP_PX && e.type === 'pointerup') {
+      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      onSwipe(e.clientX < rect.left + rect.width / 2 ? 'left' : 'right');
+    }
   };
 
   let transform: string;
@@ -52,7 +72,7 @@ export function SwipeCard({ card, isTop, depth, exit, onSwipe, onDelete }: Props
   const tint = isTop && dx !== 0 ? Math.min(Math.abs(dx) / 160, 0.45) : 0;
 
   return (
-    <div className="swipe-card" style={style} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+    <div className="swipe-card" style={style} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { start.current = null; setDx(0); }}>
       <div className="flash" style={{ boxShadow: tint ? `inset 0 0 0 999px rgba(34,197,94,${tint})` : undefined }}>
         <div className="flash-top">
           <div className="fr">{card.fr}</div>
