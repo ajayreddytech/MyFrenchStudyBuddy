@@ -67,8 +67,6 @@ export function SwipeCard({ card, isTop, depth, exit, onSwipe }: Props) {
         <dl className="details">
           <dt>Easy pronunciation</dt>
           <dd className="easy">{card.easy || '—'}</dd>
-          <dt>IPA pronunciation</dt>
-          <dd className="ipa">{card.ipa || '—'}</dd>
           <dt>When to use</dt>
           <dd>{card.when || '—'}</dd>
         </dl>

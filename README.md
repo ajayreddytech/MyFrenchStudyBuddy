@@ -12,7 +12,7 @@ My French Study Buddy turns each lesson into a deck of cards. Learners swipe thr
 
 ## Key features
 - **Bookshelf → lessons → cards.** Each workbook is a book, each sheet is a lesson
-- **One card at a time** with pronunciation, IPA and usage notes shown together
+- **One card at a time** with easy pronunciation and usage notes shown together
 - **Read or delete.** Swipe, tap, or use ← / → / Enter to mark a card read. Delete removes it for good
 - **Revise on demand.** Reload read cards per lesson, or reset a lesson or everything
 - **Listen 🔊 or Slow 🐢** at normal or 60% speed
@@ -23,7 +23,7 @@ My French Study Buddy turns each lesson into a deck of cards. Learners swipe thr
 
 ## What makes it different
 - **Built from real course material.** Lesson sheets become decks automatically.
-- **Pronunciation for non-specialists.** An easy English-style guide sits next to the IPA.
+- **Pronunciation for non-specialists.** Every word has an easy English-style guide and native audio.
 - **Learner-controlled focus.** Deleting a card is permanent, so learners only revise what they choose to keep.
 
 ## Tech stack
