@@ -10,6 +10,7 @@ export type Status = 'read' | 'deleted' | 'done';
 export type ProgressMap = Record<string, Status>;
 
 export const lessonKey = (lessonId: string) => `lesson:${lessonId}`;
+export const bookKey = (book: string) => `book:${book}`;
 
 export interface ProgressStore {
   subscribe(uid: string, cb: (m: ProgressMap) => void): () => void;

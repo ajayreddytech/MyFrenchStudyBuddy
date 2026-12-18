@@ -202,3 +202,33 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   .details .easy { font-size: 15px; }
   .hint { display: none; }
 }
+
+/* ---- Bookshelf ---- */
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 22px; margin-top: 18px; }
+.book-cover {
+  display: flex; border-radius: 20px; overflow: hidden; min-height: 210px;
+  background: linear-gradient(160deg, #2a1f5c 0%, #15193a 55%, #0d1024 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 30px 60px -28px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.book-cover:hover { transform: translateY(-4px); box-shadow: 0 40px 70px -28px rgba(124, 92, 255, 0.45); }
+.book-cover.is-done { opacity: 0.8; }
+.cover-spine { width: 14px; background: linear-gradient(180deg, var(--accent-2), var(--accent)); flex: 0 0 14px; }
+.cover-body { flex: 1; padding: 20px 22px; display: flex; flex-direction: column; gap: 10px; }
+.cover-top { display: flex; justify-content: space-between; align-items: center; }
+.cover-kicker { font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent-2); }
+.cover-title { font-size: 34px; font-weight: 800; background: linear-gradient(135deg, #fff, #c4b5fd); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.cover-sub { margin: 0; color: var(--muted); font-size: 14px; }
+.cover-actions { margin-top: auto; }
+.cover-actions .btn { width: 100%; }
+
+/* ---- Book screen ---- */
+.book-top { display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: center; }
+.book-title-block h1 { font-size: 28px; margin-top: 2px; }
+.book-top-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.lessons-grid { margin-top: 18px; }
+@media (max-width: 600px) {
+  .book-top { grid-template-columns: 1fr; text-align: center; }
+  .book-top-actions { justify-content: center; }
+}
