@@ -1,6 +1,6 @@
 # 🇫🇷 My French Study Buddy
 
-**Turn your French lesson notes into swipeable, personal flashcards, with audio, slow playback, and progress saved to your account.**
+**Turn French lesson notes into swipeable flashcards, with audio, slow playback, and progress saved to your account.**
 
 ---
 
@@ -8,55 +8,59 @@
 Classroom vocabulary sits in spreadsheets and notebooks. Learners re-read long lists, can't hear how words sound, and have no simple way to revise only what they haven't mastered yet.
 
 ## The solution
-My French Study Buddy turns each lesson into a deck of cards. Learners swipe through one card at a time, hear the word, and move on. Progress follows them across devices.
+My French Study Buddy turns each lesson into a deck of cards. Learners swipe through one card at a time, hear the word, and move on. Finished lessons and books step aside, and progress follows them across devices.
 
 ## Key features
-- **Lesson-by-lesson decks**, one card at a time, with everything visible at a glance
-- **Swipe or tap** to mark a card red (done for now)
-- **Delete** a card for good. It stays deleted after reload
-- **Reload all cards** for revision, without bringing back deleted cards
-- **Listen 🔊 or Slow 🐢**, so learners hear the word at normal or 60% speed
-- **Easy pronunciation, IPA and usage notes** on every card
-- **Google sign-in and cloud sync** via Firebase Firestore
-- **Dark, mobile-first interface**
+- **Bookshelf → lessons → cards.** Each workbook is a book, each sheet is a lesson
+- **One card at a time** with pronunciation, IPA and usage notes shown together
+- **Read or delete.** Swipe, tap, or use ← / → / Enter to mark a card read. Delete removes it for good
+- **Revise on demand.** Reload read cards per lesson, or reset a lesson or everything
+- **Listen 🔊 or Slow 🐢** at normal or 60% speed
+- **Lesson and book completion.** Finished items move to a Completed view and can be reopened
+- **Google sign-in and cloud sync** via Firebase
+- **Dark, keyboard-friendly interface** that fits a laptop screen
 - **Test mode** (coming next)
 
 ## What makes it different
-- **Built from real course material.** Lesson sheets become decks automatically, so teachers and learners keep one source of truth.
-- **Pronunciation for learners who are not phonetics experts.** Each word has an easy English-style guide next to the IPA.
-- **Each workbook is a book.** Content scales from one course to many.
-- **Progress that respects the learner's choices.** Deleting a card is permanent by design, so learners only revise what they want to see.
-
-## Why it helps
-- Spend study time on words that are still unfamiliar
-- Hear every word at a speed that suits the learner
-- Revise a whole lesson in minutes
-- Study on any device with the same progress
+- **Built from real course material.** Lesson sheets become decks automatically.
+- **Pronunciation for non-specialists.** An easy English-style guide sits next to the IPA.
+- **Learner-controlled focus.** Deleting a card is permanent, so learners only revise what they choose to keep.
 
 ## Tech stack
 React · TypeScript · Vite · Firebase Auth · Cloud Firestore · Vercel
 
-## Quick start
+## Project structure
+```
+src/                 App code (components, progress, speech, data)
+src/data/alf1.json   Lesson content generated from the ALF-1 workbook
+public/              Static files served by the app
+firestore.rules      Per-user database security rules
+ALF-1_Lesson_Notes.xlsm  Source workbook
+```
+
+## Run locally
 ```bash
-cd web
 npm install
 npm run dev
 ```
-Without Firebase keys, the app runs in local mode, saving progress in the browser.
-For full setup (Firebase, rules, Vercel deployment), see [`web/README.md`](web/README.md).
+Without Firebase keys, the app runs in local mode and saves progress in the browser only.
 
-## Project structure
-```
-web/                  React app (Vite + TypeScript)
-  src/data/alf1.json  Lesson content from ALF-1
-  firestore.rules    Per-user security rules
-audio/                Native recordings (optional, e.g. la_france.ogg)
-ALF-1_Lesson_Notes.xlsm  Source lesson workbook
-```
+## Firebase setup (once)
+1. Create a project at https://console.firebase.google.com.
+2. **Authentication → Sign-in method:** enable **Google**.
+3. **Firestore Database:** create a database, then paste the contents of `firestore.rules` into **Rules** and publish.
+4. **Project settings → Your apps → Web app:** copy the config values.
+5. Copy `.env.example` to `.env` and fill in the six `VITE_FIREBASE_*` values.
+
+## Deploy on Vercel
+1. Import this repository. Leave **Root Directory** as the default (the repository root). Framework: **Vite**.
+2. Add the six `VITE_FIREBASE_*` variables under **Settings → Environment Variables**.
+3. Deploy.
+4. In Firebase, **Authentication → Settings → Authorized domains**, add your Vercel domain. Without it, Google sign-in is blocked.
 
 ## Roadmap
 - [ ] Test mode with right/wrong feedback
-- [ ] Multiple books and levels
+- [ ] More books and levels
 - [ ] Native audio recordings for every word
 - [ ] Spaced-repetition scheduling
 
