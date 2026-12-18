@@ -1,9 +1,4 @@
-// Plays a recording from public/audio/<slug>.ogg if one exists (e.g. la_france.ogg),
-// otherwise uses the device's French voice. The turtle button plays at 60% speed.
-
-const slugify = (s: string) =>
-  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-
+// One voice only: the device's French voice, chosen once. The turtle button plays at 60% speed.
 let frVoice: SpeechSynthesisVoice | null = null;
 
 function pickVoice() {
@@ -20,20 +15,12 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   speechSynthesis.onvoiceschanged = pickVoice;
 }
 
-function speak(text: string, rate: number) {
+export function playFrench(fr: string, slow: boolean) {
   if (!('speechSynthesis' in window)) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
+  const u = new SpeechSynthesisUtterance(fr);
   u.lang = 'fr-FR';
   if (frVoice) u.voice = frVoice;
-  u.rate = rate;
+  u.rate = slow ? 0.6 : 0.95;
   speechSynthesis.speak(u);
-}
-
-export function playFrench(fr: string, slow: boolean) {
-  const rate = slow ? 0.6 : 0.95;
-  const audio = new Audio(`${import.meta.env.BASE_URL}audio/${slugify(fr)}.ogg`);
-  audio.playbackRate = slow ? 0.6 : 1;
-  audio.onerror = () => speak(fr, rate);
-  audio.play().catch(() => speak(fr, rate));
 }

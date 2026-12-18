@@ -1,17 +1,23 @@
 import { collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { db, firebaseEnabled } from './firebase';
 
-// 'red'     = swiped or tapped away (done for now). Comes back on "Reload all cards".
+// Card statuses:
+// 'read'    = swiped or tapped as read (green). Comes back on "Reload all cards".
 // 'deleted' = removed for good. Only "Restore deleted" brings it back.
-// No entry = active card still in the deck.
-export type Status = 'red' | 'deleted';
+// No entry  = active card still in the deck.
+// Lesson statuses use the key `lesson:<id>` with status 'done' (lesson finished, hidden from the main list).
+export type Status = 'read' | 'deleted' | 'done';
 export type ProgressMap = Record<string, Status>;
+
+export const lessonKey = (lessonId: string) => `lesson:${lessonId}`;
 
 export interface ProgressStore {
   subscribe(uid: string, cb: (m: ProgressMap) => void): () => void;
-  set(uid: string, cardId: string, status: Status | null): Promise<void>;
-  clear(uid: string, cardIds: string[]): Promise<void>;
+  set(uid: string, id: string, status: Status | null): Promise<void>;
+  clear(uid: string, ids: string[]): Promise<void>;
 }
+
+const VALID: Status[] = ['read', 'deleted', 'done'];
 
 // ---- Firestore (saved in the database, per Google account) ----
 const firestoreStore: ProgressStore = {
@@ -20,26 +26,26 @@ const firestoreStore: ProgressStore = {
       const m: ProgressMap = {};
       snap.forEach(d => {
         const s = d.data().status;
-        if (s === 'red' || s === 'deleted') m[d.id] = s;
+        if (VALID.includes(s)) m[d.id] = s;
       });
       cb(m);
     });
   },
-  async set(uid, cardId, status) {
-    const ref = doc(db!, 'users', uid, 'progress', cardId);
+  async set(uid, id, status) {
+    const ref = doc(db!, 'users', uid, 'progress', id);
     if (status) await setDoc(ref, { status, updatedAt: serverTimestamp() });
     else await deleteDoc(ref);
   },
-  async clear(uid, cardIds) {
-    for (let i = 0; i < cardIds.length; i += 400) {
+  async clear(uid, ids) {
+    for (let i = 0; i < ids.length; i += 400) {
       const batch = writeBatch(db!);
-      cardIds.slice(i, i + 400).forEach(id => batch.delete(doc(db!, 'users', uid, 'progress', id)));
+      ids.slice(i, i + 400).forEach(id => batch.delete(doc(db!, 'users', uid, 'progress', id)));
       await batch.commit();
     }
   },
 };
 
-// ---- Local fallback (when Firebase keys are not set yet) ----
+// ---- Local fallback (when Firebase keys are not set) ----
 const localKey = (uid: string) => `alf-progress:${uid}`;
 const listeners = new Map<string, Set<(m: ProgressMap) => void>>();
 
@@ -62,15 +68,15 @@ const localStore: ProgressStore = {
     cb(readLocal(uid));
     return () => listeners.get(uid)?.delete(cb);
   },
-  async set(uid, cardId, status) {
+  async set(uid, id, status) {
     const m = readLocal(uid);
-    if (status) m[cardId] = status;
-    else delete m[cardId];
+    if (status) m[id] = status;
+    else delete m[id];
     writeLocal(uid, m);
   },
-  async clear(uid, cardIds) {
+  async clear(uid, ids) {
     const m = readLocal(uid);
-    cardIds.forEach(id => delete m[id]);
+    ids.forEach(id => delete m[id]);
     writeLocal(uid, m);
   },
 };

@@ -49,7 +49,7 @@ export function SwipeCard({ card, isTop, depth, exit, onSwipe }: Props) {
 
   return (
     <div className="swipe-card" style={style} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
-      <div className="flash" style={{ boxShadow: tint ? `inset 0 0 0 999px rgba(239,68,68,${tint})` : undefined }}>
+      <div className="flash" style={{ boxShadow: tint ? `inset 0 0 0 999px rgba(34,197,94,${tint})` : undefined }}>
         <div className="flash-top">
           <div className="fr">{card.fr}</div>
           <div className="en">{card.en}</div>

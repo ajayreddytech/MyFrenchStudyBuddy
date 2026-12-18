@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Lesson } from '../data';
-import { progressStore } from '../progress';
+import { lessonKey, progressStore } from '../progress';
 import { useProgress } from '../useProgress';
 import { SwipeCard, type Exit } from './SwipeCard';
 
@@ -16,23 +16,27 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
   const [exiting, setExiting] = useState<{ id: string; kind: Exit } | null>(null);
 
   const active = lesson.cards.filter(c => !progress[c.id]);
-  const red = lesson.cards.filter(c => progress[c.id] === 'red');
+  const read = lesson.cards.filter(c => progress[c.id] === 'read');
   const deleted = lesson.cards.filter(c => progress[c.id] === 'deleted');
   const stack = active.slice(0, 3);
 
-  // Animate the card out, then save: 'red' for swipe/tap left or right, 'deleted' for delete.
+  // Animate the card out, then save: 'read' for swipe/tap left or right, 'deleted' for delete.
   const decide = (kind: Exit) => {
     const top = active[0];
     if (!top || exiting) return;
     setExiting({ id: top.id, kind });
     setTimeout(() => {
       setExiting(null);
-      progressStore.set(uid, top.id, kind === 'delete' ? 'deleted' : 'red').catch(console.error);
+      progressStore.set(uid, top.id, kind === 'delete' ? 'deleted' : 'read').catch(console.error);
     }, 280);
   };
 
-  const reloadAll = () => progressStore.clear(uid, red.map(c => c.id)).catch(console.error);
+  const reloadAll = () => progressStore.clear(uid, read.map(c => c.id)).catch(console.error);
   const restoreDeleted = () => progressStore.clear(uid, deleted.map(c => c.id)).catch(console.error);
+  const finishLesson = async () => {
+    await progressStore.set(uid, lessonKey(lesson.id), 'done').catch(console.error);
+    onBack();
+  };
 
   return (
     <div className="page lesson-page">
@@ -42,26 +46,28 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
           <h2>{lesson.label}</h2>
           <p className="muted">{lesson.subtitle}</p>
         </div>
-        <button className="btn ghost small" onClick={onTest}>📝 Test</button>
+        <div className="lesson-top-actions">
+          <button className="btn ghost small" onClick={onTest}>📝 Test</button>
+          <button className="btn success small" onClick={finishLesson}>✓ Lesson done</button>
+        </div>
       </header>
 
       <div className="counts">
         <span className="chip">{active.length} left</span>
-        <span className="chip red">{red.length} red</span>
+        <span className="chip read">{read.length} read</span>
         {deleted.length > 0 && <span className="chip gray">{deleted.length} deleted</span>}
-        <button className="btn ghost small" onClick={reloadAll} disabled={red.length === 0}>↻ Reload all cards</button>
-        {deleted.length > 0 && (
-          <button className="btn ghost small" onClick={restoreDeleted}>Restore deleted</button>
-        )}
+        <button className="btn ghost small" onClick={reloadAll} disabled={read.length === 0}>↻ Reload all cards</button>
+        {deleted.length > 0 && <button className="btn ghost small" onClick={restoreDeleted}>Restore deleted</button>}
       </div>
 
       {active.length === 0 ? (
         <div className="done">
           <div className="done-icon">🎉</div>
           <h3>All cards done</h3>
-          <p className="muted">Reload the cards to revise, or go back to your lessons.</p>
+          <p className="muted">Reload the cards to revise, or mark the lesson done.</p>
           <div className="done-actions">
-            <button className="btn primary" onClick={reloadAll} disabled={red.length === 0}>↻ Reload all cards</button>
+            <button className="btn primary" onClick={reloadAll} disabled={read.length === 0}>↻ Reload all cards</button>
+            <button className="btn success" onClick={finishLesson}>✓ Lesson done</button>
             <button className="btn ghost" onClick={onBack}>Back to lessons</button>
           </div>
         </div>
@@ -83,11 +89,11 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
             })}
           </div>
           <div className="controls">
-            <button className="ctrl red-btn" onClick={() => decide('left')} aria-label="Mark red, left">◀ Red</button>
+            <button className="ctrl read-btn" onClick={() => decide('left')} aria-label="Mark read, left">◀ Read</button>
             <button className="ctrl delete-btn" onClick={() => decide('delete')} aria-label="Delete card">🗑 Delete</button>
-            <button className="ctrl red-btn" onClick={() => decide('right')} aria-label="Mark red, right">Red ▶</button>
+            <button className="ctrl read-btn" onClick={() => decide('right')} aria-label="Mark read, right">Read ▶</button>
           </div>
-          <p className="hint">Swipe or tap: left or right marks the card red. Delete removes it for good.</p>
+          <p className="hint">Swipe or tap left or right to mark a card read. Delete removes it for good.</p>
         </>
       )}
     </div>
