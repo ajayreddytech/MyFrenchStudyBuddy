@@ -4,6 +4,7 @@ import { lessonKey, progressStore } from '../progress';
 import { useProgress } from '../useProgress';
 import { SwipeCard, type Exit } from './SwipeCard';
 import { ConfirmButton } from './ConfirmButton';
+import { playFrench } from '../speech';
 
 interface Props {
   lesson: Lesson;
@@ -57,12 +58,20 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat) return;
+      // Typing or pressing buttons in the Ask box must not swipe the card.
+      const target = e.target as HTMLElement | null;
+      if (target?.closest?.('.ask-box, input, textarea, [contenteditable="true"]')) return;
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
         decide('undo');
       } else if (e.key === 'ArrowRight' || e.key === 'Enter') {
         e.preventDefault();
         decide('right');
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        // ↑ plays the top card like Listen; ↓ plays it slowly like Slow.
+        e.preventDefault();
+        const top = active[0];
+        if (top) playFrench(top.fr, e.key === 'ArrowDown');
       }
     };
     window.addEventListener('keydown', onKey);
@@ -154,7 +163,7 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
             <button className="ctrl delete-btn" onClick={() => decide('delete')} aria-label="Delete card">🗑 Delete</button>
             <button className="ctrl read-btn" onClick={() => decide('right')} aria-label="Mark read">Read ▶</button>
           </div>
-          <p className="hint">← undo last read · → or Enter read · Delete removes for good</p>
+          <p className="hint">↑ listen · ↓ slow · ← undo · → or Enter read · Delete removes for good</p>
         </>
       )}
     </div>

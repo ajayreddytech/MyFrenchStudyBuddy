@@ -1,6 +1,7 @@
 import { useRef, useState, type CSSProperties } from 'react';
 import type { Card } from '../data';
 import { playFrench } from '../speech';
+import { AskBox } from './AskBox';
 
 export type Exit = 'left' | 'right' | 'delete';
 
@@ -70,6 +71,8 @@ export function SwipeCard({ card, isTop, depth, exit, onSwipe }: Props) {
           <dt>When to use</dt>
           <dd>{card.when || '—'}</dd>
         </dl>
+
+        <AskBox card={card} />
       </div>
     </div>
   );
