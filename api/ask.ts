@@ -45,14 +45,24 @@ function cardContext(c: CardInput): string {
 
 type GeminiResult = { text: string } | { error: string };
 
-async function callGemini(apiKey: string, system: string, text: string, maxOutputTokens: number, temperature: number): Promise<GeminiResult> {
+// Task 'create': the learner types just a French word or phrase; Gemini writes the whole card.
+const CREATE_SYSTEM = `You make flashcards for an English-speaking learner of French (ALF-1 course). Accuracy matters more than anything.
+Given a French word or phrase, reply with one JSON object with these keys:
+- "fr": the French as it should be written, with accents and the article for nouns (le, la, l', les). Fix small spelling mistakes. Keep phrases as phrases.
+- "en": the short English meaning. If the French is only used in some context (formal or informal, one person or several, a time of day, going to bed, leaving in the evening, and so on), add that context in brackets after the meaning, for example "see you soon (in the near future, not a set time)" or "How are you? (informal, to a friend)".
+- "when": one to three short sentences on when and how to use it, including the gender or article reason when relevant, for example "Use la (feminine). Why: country ending in -e is feminine." Say which of tu or vous it goes with, if relevant.
+- "easy": a simple pronunciation using English letters, for example "lah FRAHNS".
+- "ipa": the IPA pronunciation in slashes, for example "/la fʁɑ̃s/".
+If you are not certain of something, say so in "when" instead of guessing. Output only the JSON object.`;
+
+async function callGemini(apiKey: string, system: string, text: string, maxOutputTokens: number, temperature: number, json = false): Promise<GeminiResult> {
   const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts: [{ text }] }],
-      generationConfig: { maxOutputTokens, temperature },
+      generationConfig: { maxOutputTokens, temperature, ...(json ? { responseMimeType: 'application/json' } : {}) },
     }),
   });
   if (!upstream.ok) {
@@ -81,6 +91,44 @@ export default async function handler(req: any, res: any) {
   }
 
   const body = req.body ?? {};
+
+  if (body.task === 'create') {
+    const word = str(body.word, 120).trim();
+    if (!word) {
+      res.status(400).json({ error: 'Type a French word first.' });
+      return;
+    }
+    const topic = str(body.lessonTitle, 120).trim();
+    try {
+      const r = await callGemini(apiKey, CREATE_SYSTEM, `French word or phrase: ${word}${topic ? `\nLesson topic: ${topic}` : ''}`, 700, 0.2, true);
+      if ('error' in r) { res.status(502).json({ error: r.error }); return; }
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = JSON.parse(r.text);
+      } catch {
+        res.status(502).json({ error: 'The card did not come back in the right form. Try again.' });
+        return;
+      }
+      const en = str(parsed.en, 200).trim();
+      if (!en) {
+        res.status(502).json({ error: 'No meaning came back for that word. Check the spelling and try again.' });
+        return;
+      }
+      res.status(200).json({
+        card: {
+          fr: str(parsed.fr, 200).trim() || word,
+          en,
+          when: str(parsed.when, 600).trim(),
+          easy: str(parsed.easy, 80).trim(),
+          ipa: str(parsed.ipa, 120).trim(),
+        },
+      });
+    } catch {
+      res.status(502).json({ error: 'Could not reach Gemini. Check your connection and try again.' });
+    }
+    return;
+  }
+
   const card = (body.card ?? {}) as CardInput;
   if (!str(card.fr)) {
     res.status(400).json({ error: 'A card is required.' });

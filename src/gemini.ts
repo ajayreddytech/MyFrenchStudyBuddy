@@ -33,6 +33,22 @@ export async function askGemini(card: Card, question: string, signal?: AbortSign
   return data.answer;
 }
 
+// The fields Gemini fills in for a word the learner adds.
+export interface NewCardFields {
+  fr: string;
+  en: string;
+  when: string;
+  easy: string;
+  ipa: string;
+}
+
+// Builds a full card from just a French word or phrase.
+export async function createCard(word: string, lessonTitle: string, signal?: AbortSignal): Promise<NewCardFields> {
+  const data = await post<{ card?: NewCardFields }>({ task: 'create', word, lessonTitle }, signal);
+  if (!data.card?.en) throw new Error('No card came back. Try again.');
+  return data.card;
+}
+
 // Turns a spoken transcript (English and French mixed, letters spelled out) into the question the learner meant.
 export async function cleanSpeech(card: Card, transcript: string, signal?: AbortSignal): Promise<string> {
   const data = await post<{ question?: string }>({ task: 'clean', transcript, card: cardPayload(card) }, signal);

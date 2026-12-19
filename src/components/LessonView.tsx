@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import type { Lesson } from '../data';
 import { lessonKey, progressStore } from '../progress';
 import { useProgress } from '../useProgress';
+import { useCustomCards } from '../customCards';
 import { playFrench } from '../speech';
 import { SwipeCard, type Exit } from './SwipeCard';
 import { ConfirmButton } from './ConfirmButton';
+import { AddWord } from './AddWord';
 
 interface Props {
   lesson: Lesson;
@@ -15,6 +17,10 @@ interface Props {
 
 export function LessonView({ lesson, uid, onBack, onTest }: Props) {
   const progress = useProgress(uid);
+  // The lesson's cards plus any words the learner added to it.
+  const custom = useCustomCards(uid, lesson.id);
+  const cards = [...lesson.cards, ...custom.map(c => ({ ...c, lessonLabel: lesson.label }))];
+  const [adding, setAdding] = useState(false);
   const [exiting, setExiting] = useState<{ id: string; kind: Exit } | null>(null);
   // Cards marked read in this session, most recent last. ← brings the latest one back.
   const [history, setHistory] = useState<string[]>([]);
@@ -23,11 +29,11 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
   // The card deleted most recently in this session, so a mistaken delete can be undone.
   const [lastDeleted, setLastDeleted] = useState<string | null>(null);
 
-  const remaining = lesson.cards.filter(c => !progress[c.id]);
+  const remaining = cards.filter(c => !progress[c.id]);
   const frontCard = front ? remaining.find(c => c.id === front) : undefined;
   const active = frontCard ? [frontCard, ...remaining.filter(c => c.id !== front)] : remaining;
-  const read = lesson.cards.filter(c => progress[c.id] === 'read');
-  const deleted = lesson.cards.filter(c => progress[c.id] === 'deleted');
+  const read = cards.filter(c => progress[c.id] === 'read');
+  const deleted = cards.filter(c => progress[c.id] === 'deleted');
   const stack = active.slice(0, 3);
 
   // → / swipe right / Enter: mark the top card read. Delete: remove it for good.
@@ -69,7 +75,7 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
   // Keyboard: ← undo, → or Enter mark read, ↑ listen, ↓ slow. Keys typed in the Ask box are left alone.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat) return;
+      if (e.repeat || adding) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest?.('.ask, input, textarea, [contenteditable="true"]')) return;
       if (e.key === 'ArrowLeft') {
@@ -108,7 +114,7 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
     setHistory([]);
     setFront(null);
     setLastDeleted(null);
-    const toClear = lesson.cards.filter(c => progress[c.id] !== 'deleted').map(c => c.id);
+    const toClear = cards.filter(c => progress[c.id] !== 'deleted').map(c => c.id);
     progressStore.clear(uid, [...toClear, lessonKey(lesson.id)]).catch(console.error);
   };
   const finishLesson = async () => {
@@ -116,7 +122,7 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
     onBack();
   };
 
-  const pct = lesson.cards.length ? Math.round(((read.length + deleted.length) / lesson.cards.length) * 100) : 0;
+  const pct = cards.length ? Math.round(((read.length + deleted.length) / cards.length) * 100) : 0;
 
   return (
     <div className="lesson-page">
@@ -143,6 +149,7 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
           </div>
         </div>
         <div className="lv-tools">
+          <button className="btn ghost small" onClick={() => setAdding(true)}>＋<span className="lv-long"> Add word</span></button>
           <button className="btn ghost small" onClick={reloadAll} disabled={read.length === 0}>↻<span className="lv-long"> Reload read</span></button>
           <ConfirmButton
             className="btn ghost small"
@@ -218,6 +225,15 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
             <p className="hint">Enter also marks read · Delete (top-right of the card) removes it for good · Undo delete brings back the last one</p>
           </footer>
         </>
+      )}
+
+      {adding && (
+        <AddWord
+          lesson={lesson}
+          uid={uid}
+          onClose={() => setAdding(false)}
+          onAdded={id => { setAdding(false); setFront(id); }}
+        />
       )}
     </div>
   );
