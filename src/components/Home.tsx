@@ -28,7 +28,7 @@ export function Home({ user, onOpenBook, onTest, onLogout }: Props) {
   const visible = (done: boolean) => filter === 'all' || (filter === 'completed') === done;
 
   const resetEverything = async () => {
-    await progressStore.clear(user.uid, Object.keys(progress)).catch(console.error);
+    await progressStore.clear(user.uid, Object.keys(progress).filter(id => progress[id] !== 'deleted')).catch(console.error);
     setConfirmReset(false);
   };
 

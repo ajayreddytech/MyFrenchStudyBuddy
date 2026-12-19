@@ -90,12 +90,12 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
     setFront(null);
     progressStore.clear(uid, read.map(c => c.id)).catch(console.error);
   };
-  const restoreDeleted = () => progressStore.clear(uid, deleted.map(c => c.id)).catch(console.error);
-  // Clears every card in this lesson (read and deleted) and the lesson's Done flag.
+  // Clears every read card in this lesson and the lesson's Done flag. Deleted cards stay deleted.
   const resetLesson = () => {
     setHistory([]);
     setFront(null);
-    progressStore.clear(uid, [...lesson.cards.map(c => c.id), lessonKey(lesson.id)]).catch(console.error);
+    const toClear = lesson.cards.filter(c => progress[c.id] !== 'deleted').map(c => c.id);
+    progressStore.clear(uid, [...toClear, lessonKey(lesson.id)]).catch(console.error);
   };
   const finishLesson = async () => {
     await progressStore.set(uid, lessonKey(lesson.id), 'done').catch(console.error);
@@ -130,7 +130,6 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
         </div>
         <div className="lv-tools">
           <button className="btn ghost small" onClick={reloadAll} disabled={read.length === 0}>↻<span className="lv-long"> Reload read</span></button>
-          {deleted.length > 0 && <button className="btn ghost small" onClick={restoreDeleted}>Restore deleted</button>}
           <ConfirmButton
             className="btn ghost small"
             label="⟲ Reset lesson"

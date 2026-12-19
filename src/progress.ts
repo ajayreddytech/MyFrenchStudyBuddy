@@ -3,7 +3,7 @@ import { db, firebaseEnabled } from './firebase';
 
 // Card statuses:
 // 'read'    = swiped or tapped as read (green). Comes back on "Reload all cards".
-// 'deleted' = removed for good. Only "Restore deleted" brings it back.
+// 'deleted' = removed for good. Nothing clears it: not reload, not reset lesson, not reset everything.
 // No entry  = active card still in the deck.
 // Lesson statuses use the key `lesson:<id>` with status 'done' (lesson finished, hidden from the main list).
 export type Status = 'read' | 'deleted' | 'done';

@@ -66,7 +66,7 @@ export function BookView({ book, uid, onClose, onOpenLesson, onTest }: Props) {
   const setLessonDone = (id: string, done: boolean) =>
     progressStore.set(uid, lessonKey(id), done ? 'done' : null).catch(console.error);
   const resetLesson = (l: Lesson) =>
-    progressStore.clear(uid, [...l.cards.map(c => c.id), lessonKey(l.id)]).catch(console.error);
+    progressStore.clear(uid, [...l.cards.filter(c => progress[c.id] !== 'deleted').map(c => c.id), lessonKey(l.id)]).catch(console.error);
 
   const stop = (e: MouseEvent) => e.stopPropagation();
   const open = (id: string) => () => {
