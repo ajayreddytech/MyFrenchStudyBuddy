@@ -3,6 +3,7 @@ import type { Lesson } from '../data';
 import { bookKey, lessonKey, progressStore } from '../progress';
 import { useProgress } from '../useProgress';
 import { ConfirmButton } from './ConfirmButton';
+import { celebrate } from '../celebrate';
 
 interface Props {
   book: string;
@@ -13,13 +14,19 @@ interface Props {
   onTest: (lessonId: string | null) => void;
 }
 
+type Tab = 'learning' | 'completed';
+
 // One lesson at a time. A lesson unlocks only when every lesson before it in this book is done.
+// A lesson is marked done by itself once all its cards are handled. Tests are only in the Completed tab.
 export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: Props) {
   const progress = useProgress(uid);
   const bookLessons = lessons.filter(l => l.book === book);
   const cardCount = bookLessons.reduce((n, l) => n + l.cards.length, 0);
+  const cardsDone = bookLessons.flatMap(l => l.cards).filter(c => progress[c.id] === 'read' || progress[c.id] === 'deleted').length;
   const bookDone = progress[bookKey(book)] === 'done';
-  const doneCount = bookLessons.filter(l => progress[lessonKey(l.id)] === 'done').length;
+  const completed = bookLessons.filter(l => progress[lessonKey(l.id)] === 'done');
+  const doneCount = completed.length;
+  const [tab, setTab] = useState<Tab>('learning');
 
   // Highest index the learner may open: the first lesson not yet done (or the last one, if all are done).
   const firstOpen = bookLessons.findIndex(l => progress[lessonKey(l.id)] !== 'done');
@@ -34,10 +41,10 @@ export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: 
     if (next !== index) setPicked(next);
   };
 
-  // ← / → move between unlocked lessons. Ignored while a dialog (such as Test) is open.
+  // ← / → move between unlocked lessons. Ignored while a dialog (such as Test) is open or the Completed tab is shown.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || document.querySelector('.modal-backdrop')) return;
+      if (e.repeat || tab !== 'learning' || document.querySelector('.modal-backdrop')) return;
       if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
       if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
     };
@@ -62,9 +69,11 @@ export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: 
     if (dx > 50) go(-1);
   };
 
-  const setBookDone = (done: boolean) => progressStore.set(uid, bookKey(book), done ? 'done' : null).catch(console.error);
-  const setLessonDone = (id: string, done: boolean) =>
-    progressStore.set(uid, lessonKey(id), done ? 'done' : null).catch(console.error);
+  const setBookDone = (done: boolean) => {
+    if (done) celebrate('book');
+    return progressStore.set(uid, bookKey(book), done ? 'done' : null).catch(console.error);
+  };
+  const reopenLesson = (id: string) => progressStore.set(uid, lessonKey(id), null).catch(console.error);
   const resetLesson = (l: Lesson) =>
     progressStore.clear(uid, [...l.cards.filter(c => progress[c.id] !== 'deleted').map(c => c.id), lessonKey(l.id)]).catch(console.error);
 
@@ -84,21 +93,32 @@ export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: 
           <span className="eyebrow">Book</span>
           <h1>📘 {book}</h1>
           <p className="muted">
-            {bookLessons.length} lessons · {cardCount} cards · {doneCount} done
+            {bookLessons.length} lessons · {doneCount} lessons completed · {cardCount} cards · {cardsDone} cards completed
           </p>
         </div>
         <div className="book-top-actions">
-          <button className="btn test-btn" onClick={() => onTest(null)}>📝 Test this book</button>
+          <button className="btn test-btn" onClick={() => onTest(null)}>📝 Test This Book</button>
           {bookDone ? (
-            <button className="btn ghost" onClick={() => setBookDone(false)}>↺ Reopen book</button>
+            <button className="btn ghost" onClick={() => setBookDone(false)}>↺ Reopen Book</button>
           ) : (
-            <button className="btn success" onClick={() => setBookDone(true)}>✓ Book done</button>
+            <button className="btn success" onClick={() => setBookDone(true)}>✓ Book Done</button>
           )}
-          <button className="btn close-btn" onClick={onClose}>✕ Close book</button>
+          <button className="btn close-btn" onClick={onClose}>✕ Close Book</button>
         </div>
       </header>
 
-      {lesson && (() => {
+      <div className="segmented book-tabs">
+        <button className={tab === 'learning' ? 'on' : ''} onClick={() => setTab('learning')}>
+          Learning
+          <span className="count">{bookLessons.length - doneCount}</span>
+        </button>
+        <button className={tab === 'completed' ? 'on' : ''} onClick={() => setTab('completed')}>
+          Completed Lessons
+          <span className="count">{doneCount}</span>
+        </button>
+      </div>
+
+      {tab === 'learning' && lesson && (() => {
         const l = lesson;
         const read = l.cards.filter(c => progress[c.id] === 'read').length;
         const deleted = l.cards.filter(c => progress[c.id] === 'deleted').length;
@@ -135,7 +155,7 @@ export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: 
                     <ConfirmButton
                       className="btn ghost small"
                       label="⟲ Reset"
-                      confirmLabel="Reset lesson?"
+                      confirmLabel="Reset Lesson?"
                       onConfirm={() => resetLesson(l)}
                     />
                   </span>
@@ -144,12 +164,6 @@ export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: 
               {/* Buttons in the footer do their own job; they must not also open the lesson. */}
               <div className="lesson-actions" onClick={stop}>
                 <button className="btn primary" onClick={() => onOpenLesson(l.id)}>Study</button>
-                <button className="btn ghost" onClick={() => onTest(l.id)}>Test</button>
-                {done ? (
-                  <button className="btn ghost" onClick={() => setLessonDone(l.id, false)}>Reopen</button>
-                ) : (
-                  <button className="btn success" onClick={() => setLessonDone(l.id, true)}>Done</button>
-                )}
               </div>
             </article>
 
@@ -163,12 +177,37 @@ export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: 
             </div>
             <p className="stage-hint">
               {nextLocked
-                ? `🔒 Mark this lesson done to unlock ${nextLessonLabel}`
+                ? `🔒 Finish this lesson's cards to unlock ${nextLessonLabel}`
                 : '← → or swipe to move between unlocked lessons'}
             </p>
           </div>
         );
       })()}
+
+      {tab === 'learning' && bookLessons.length > 0 && !lesson && (
+        <div className="empty">Every lesson is complete. Open the Completed lessons tab to test yourself.</div>
+      )}
+
+      {tab === 'completed' && (
+        <div className="completed-list">
+          {completed.length === 0 && (
+            <div className="empty">No completed lessons yet. A lesson moves here once all its cards are handled.</div>
+          )}
+          {completed.map(l => (
+            <article key={l.id} className="completed-row">
+              <div className="completed-info">
+                <h3>{l.label}</h3>
+                <p className="muted">{l.subtitle} · {l.cards.length} cards</p>
+              </div>
+              <div className="completed-actions">
+                <button className="btn test-btn" onClick={() => onTest(l.id)}>📝 Test</button>
+                <button className="btn ghost" onClick={() => onOpenLesson(l.id)}>Review</button>
+                <button className="btn ghost" onClick={() => reopenLesson(l.id)}>Reopen</button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
 
       {bookLessons.length === 0 && <div className="empty">No lessons in this book.</div>}
     </div>

@@ -213,7 +213,7 @@ export function TestPanel({ title, cards, onClose }: Props) {
           </div>
           <div className="test-actions">
             <button className="btn test-btn big" onClick={start} disabled={!chosen.length || !cards.length}>
-              Start test
+              Start Test
             </button>
           </div>
         </div>
@@ -267,8 +267,8 @@ export function TestPanel({ title, cards, onClose }: Props) {
             </>
           )}
           <div className="test-actions">
-            <button className="btn ghost" onClick={() => setPhase('setup')}>Change skills</button>
-            <button className="btn test-btn" onClick={start}>Try again</button>
+            <button className="btn ghost" onClick={() => setPhase('setup')}>Change Skills</button>
+            <button className="btn test-btn" onClick={start}>Try Again</button>
           </div>
         </div>
       </div>
@@ -288,7 +288,7 @@ export function TestPanel({ title, cards, onClose }: Props) {
           <div className="test-track"><div style={{ width: `${progressPct}%` }} /></div>
           <span className="muted">Question {index + 1} of {total}</span>
         </div>
-        <button className="btn close-btn" onClick={onClose}>✕ Stop test</button>
+        <button className="btn close-btn" onClick={onClose}>✕ Stop Test</button>
       </header>
 
       <div className="test-body">
@@ -297,7 +297,7 @@ export function TestPanel({ title, cards, onClose }: Props) {
             <>
               <p className="q-label">Which French phrase did you hear?</p>
               <button className="play-big" onClick={() => playFrench(q.card.fr, false)} aria-label="Play again">
-                <SpeakerIcon size={26} /> <span>Play again</span>
+                <SpeakerIcon size={26} /> <span>Play Again</span>
               </button>
             </>
           )}
@@ -312,7 +312,7 @@ export function TestPanel({ title, cards, onClose }: Props) {
               <p className="q-label">Say this in French</p>
               <div className="q-en">{q.card.en}</div>
               <button className="play-big small" onClick={() => playFrench(q.card.fr, false)}>
-                <SpeakerIcon size={18} /> <span>Hear it</span>
+                <SpeakerIcon size={18} /> <span>Hear It</span>
               </button>
             </>
           )}
@@ -362,14 +362,14 @@ export function TestPanel({ title, cards, onClose }: Props) {
             {SpeechRecognitionAPI ? (
               <button className={`mic-big${listening ? ' on' : ''}`} onClick={toggleMic} aria-label={listening ? 'Stop' : 'Start speaking'}>
                 {listening ? <StopIcon size={22} /> : <MicIcon size={26} />}
-                <span>{listening ? 'Listening… tap to stop' : 'Tap and say it'}</span>
+                <span>{listening ? 'Listening… Tap To Stop' : 'Tap And Say It'}</span>
               </button>
             ) : (
               <p className="muted">Speech recognition is not available in this browser. Say it out loud, then grade yourself.</p>
             )}
             <div className="self-grade">
-              <button className="btn ghost" onClick={() => selfGrade(false)}>✗ Not quite</button>
-              <button className="btn success" onClick={() => selfGrade(true)}>✓ I said it</button>
+              <button className="btn ghost" onClick={() => selfGrade(false)}>✗ Not Quite</button>
+              <button className="btn success" onClick={() => selfGrade(true)}>✓ I Said It</button>
             </div>
           </div>
         )}
@@ -390,7 +390,7 @@ export function TestPanel({ title, cards, onClose }: Props) {
 
       <footer className="test-foot">
         {done ? (
-          <button className="btn primary big" onClick={next}>{index + 1 >= total ? 'See result' : 'Next →'}</button>
+          <button className="btn primary big" onClick={next}>{index + 1 >= total ? 'See Result' : 'Next →'}</button>
         ) : (
           <span className="muted">{q.options ? 'Tap an answer or press 1–4' : q.skill === 'speak' ? 'Say it, or grade yourself' : 'Type your answer and press Check'}</span>
         )}

@@ -17,7 +17,7 @@ export function SignIn() {
           disabled={!firebaseEnabled}
           onClick={() => signIn().catch(e => setError(e.message))}
         >
-          Continue with Google
+          Continue With Google
         </button>
         {!firebaseEnabled && <p className="warn">Firebase keys are not set yet. Add them to web/.env.local (see README).</p>}
         {error && <p className="warn">{error}</p>}

@@ -4,6 +4,15 @@ import type { Lesson } from '../data';
 import { bookKey, lessonKey, progressStore } from '../progress';
 import { useProgress } from '../useProgress';
 import { UploadBook } from './UploadBook';
+import { RevisionPanel } from './RevisionPanel';
+import { useLearnLog } from '../learnLog';
+import { revisionFor, type Period } from '../revision';
+
+const REVISION_TITLES: Record<Period, string> = {
+  day: "Today's Revision",
+  week: "This Week's Revision",
+  month: "This Month's Revision",
+};
 
 interface Props {
   user: AppUser;
@@ -17,7 +26,7 @@ type Filter = 'active' | 'completed' | 'all';
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'active', label: 'Active' },
   { id: 'completed', label: 'Completed' },
-  { id: 'all', label: 'All books' },
+  { id: 'all', label: 'All Books' },
 ];
 
 export function Home({ user, lessons, onOpenBook, onTest, onLogout }: Props) {
@@ -25,10 +34,14 @@ export function Home({ user, lessons, onOpenBook, onTest, onLogout }: Props) {
   const [filter, setFilter] = useState<Filter>('active');
   const [confirmReset, setConfirmReset] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [revising, setRevising] = useState<Period | null>(null);
+  const learnLog = useLearnLog(user.uid);
   const [notice, setNotice] = useState('');
   const books = [...new Set(lessons.map(l => l.book))];
   const totalCards = lessons.reduce((n, l) => n + l.cards.length, 0);
   const doneBooks = books.filter(b => progress[bookKey(b)] === 'done').length;
+  const lessonsDone = lessons.filter(l => progress[lessonKey(l.id)] === 'done').length;
+  const cardsDone = lessons.flatMap(l => l.cards).filter(c => progress[c.id] === 'read' || progress[c.id] === 'deleted').length;
   const visible = (done: boolean) => filter === 'all' || (filter === 'completed') === done;
 
   const resetEverything = async () => {
@@ -46,7 +59,7 @@ export function Home({ user, lessons, onOpenBook, onTest, onLogout }: Props) {
         <div className="user">
           {user.photo ? <img src={user.photo} alt="" /> : <span className="avatar">{user.name[0]}</span>}
           <span className="user-name">{user.name}</span>
-          {user.cloud && <button className="btn ghost small" onClick={() => onLogout()}>Sign out</button>}
+          {user.cloud && <button className="btn ghost small" onClick={() => onLogout()}>Sign Out</button>}
         </div>
       </header>
 
@@ -54,9 +67,12 @@ export function Home({ user, lessons, onOpenBook, onTest, onLogout }: Props) {
 
       <div className="hero-row">
         <div className="stat"><span>{books.length}</span>books</div>
-        <div className="stat"><span>{doneBooks}/{books.length}</span>books done</div>
+        <div className="stat"><span>{doneBooks}/{books.length}</span>books completed</div>
+        <div className="stat"><span>{lessons.length}</span>lessons</div>
+        <div className="stat"><span>{lessonsDone}/{lessons.length}</span>lessons completed</div>
         <div className="stat"><span>{totalCards}</span>cards</div>
-        <button className="btn accent" onClick={() => onTest(null)}>📝 Test all</button>
+        <div className="stat"><span>{cardsDone}/{totalCards}</span>cards completed</div>
+        <button className="btn accent" onClick={() => onTest(null)}>📝 Test All</button>
       </div>
 
       <div className="toolbar">
@@ -73,13 +89,16 @@ export function Home({ user, lessons, onOpenBook, onTest, onLogout }: Props) {
         {confirmReset ? (
           <div className="confirm">
             <span>Erase all progress?</span>
-            <button className="btn danger small" onClick={resetEverything}>Yes, reset</button>
+            <button className="btn danger small" onClick={resetEverything}>Yes, Reset</button>
             <button className="btn ghost small" onClick={() => setConfirmReset(false)}>Cancel</button>
           </div>
         ) : (
-          <button className="btn ghost small" onClick={() => setConfirmReset(true)}>⟲ Reset everything</button>
+          <button className="btn ghost small" onClick={() => setConfirmReset(true)}>⟲ Reset Everything</button>
         )}
-        <button className="btn ghost small" onClick={() => setUploading(true)}>＋ Upload PDF book</button>
+        <button className="btn accent small" onClick={() => setRevising('day')}>🧠 Today's Revision</button>
+        <button className="btn accent small" onClick={() => setRevising('week')}>🧠 This Week's Revision</button>
+        <button className="btn accent small" onClick={() => setRevising('month')}>🧠 This Month's Revision</button>
+        <button className="btn ghost small" onClick={() => setUploading(true)}>＋ Upload PDF Book</button>
       </div>
       {notice && <div className="banner">{notice}</div>}
 
@@ -120,7 +139,7 @@ export function Home({ user, lessons, onOpenBook, onTest, onLogout }: Props) {
                     {deleted > 0 && <span className="chip gray">{deleted} deleted</span>}
                   </div>
                   <div className="cover-actions">
-                    <span className="btn primary cover-open">Open book →</span>
+                    <span className="btn primary cover-open">Open Book →</span>
                   </div>
                 </div>
               </article>
@@ -132,6 +151,19 @@ export function Home({ user, lessons, onOpenBook, onTest, onLogout }: Props) {
         <span>French Study Buddy · {totalCards} cards · {lessons.length} lessons</span>
         <span className="muted">Tap a book to open it · Tap a lesson to study it</span>
       </footer>
+
+      {revising && (() => {
+        const r = revisionFor(revising, learnLog, lessons, progress);
+        return (
+          <RevisionPanel
+            title={REVISION_TITLES[revising]}
+            label={r.label}
+            cards={r.cards}
+            lessons={r.lessons}
+            onClose={() => setRevising(null)}
+          />
+        );
+      })()}
 
       {uploading && (
         <UploadBook

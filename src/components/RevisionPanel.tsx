@@ -1,0 +1,111 @@
+import { useState } from 'react';
+import type { Card, Lesson } from '../data';
+import { playFrench } from '../speech';
+
+interface Props {
+  title: string; // e.g. "Today's Revision"
+  label: string; // e.g. "Today"
+  cards: Card[];
+  lessons: Lesson[];
+  onClose: () => void;
+}
+
+// A quick revision: see the French, say the meaning in your head, reveal it, then mark it Got It or Again.
+// Again cards come back later in the same session, until every card is Got It.
+export function RevisionPanel({ title, label, cards, lessons, onClose }: Props) {
+  const [phase, setPhase] = useState<'intro' | 'card' | 'done'>('intro');
+  const [queue, setQueue] = useState<Card[]>([]);
+  const [revealed, setRevealed] = useState(false);
+  const [total, setTotal] = useState(0);
+
+  const start = () => {
+    setQueue(cards);
+    setTotal(cards.length);
+    setRevealed(false);
+    setPhase(cards.length ? 'card' : 'done');
+  };
+
+  const current = queue[0];
+
+  const gotIt = () => {
+    const rest = queue.slice(1);
+    setQueue(rest);
+    setRevealed(false);
+    if (rest.length === 0) setPhase('done');
+  };
+
+  const again = () => {
+    setQueue(q => [...q.slice(1), q[0]]);
+    setRevealed(false);
+  };
+
+  const done = total - queue.length;
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal revision" role="dialog" aria-label={title} onClick={e => e.stopPropagation()}>
+        <div className="revision-head">
+          <div>
+            <span className="eyebrow">Revision · {label}</span>
+            <h2>{title}</h2>
+          </div>
+          <button className="btn close-btn" onClick={onClose}>✕ Close</button>
+        </div>
+
+        {phase === 'intro' && (
+          <div className="revision-body">
+            <p className="muted">
+              {cards.length} {cards.length === 1 ? 'card' : 'cards'} learned in this period · {lessons.length} {lessons.length === 1 ? 'lesson' : 'lessons'} completed
+            </p>
+            {lessons.length > 0 && (
+              <div className="revision-lessons">
+                {lessons.map(l => <span key={l.id} className="chip">{l.label}</span>)}
+              </div>
+            )}
+            {cards.length === 0 ? (
+              <div className="empty">Nothing learned in this period yet. Learn some cards and they will appear here.</div>
+            ) : (
+              <button className="btn primary big" onClick={start}>Start Revision</button>
+            )}
+          </div>
+        )}
+
+        {phase === 'card' && current && (
+          <div className="revision-body">
+            <div className="lv-progress-track"><div style={{ width: `${total ? Math.round((done / total) * 100) : 0}%` }} /></div>
+            <p className="muted small">{done} of {total} Got It · {queue.length} left</p>
+
+            <div className="revision-card">
+              <div className="revision-fr">{current.fr}</div>
+              <button className="btn ghost small" onClick={() => playFrench(current.fr, false)}>🔊 Listen</button>
+              {revealed ? (
+                <div className="revision-answer">
+                  <div className="revision-en">{current.en}</div>
+                  {current.when && <p className="muted small">{current.when}</p>}
+                </div>
+              ) : (
+                <button className="btn accent" onClick={() => setRevealed(true)}>Show Answer</button>
+              )}
+            </div>
+
+            {revealed && (
+              <div className="revision-actions">
+                <button className="btn ghost" onClick={again}>Again</button>
+                <button className="btn success" onClick={gotIt}>Got It</button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {phase === 'done' && (
+          <div className="revision-body">
+            <div className="done-icon">🧠</div>
+            <h3>Revision complete</h3>
+            <p className="muted">{total} {total === 1 ? 'card' : 'cards'} revised. Your memory thanks you.</p>
+            <button className="btn primary" onClick={onClose}>Close</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

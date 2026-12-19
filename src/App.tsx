@@ -53,7 +53,6 @@ export default function App() {
         lesson={lesson}
         uid={user.uid}
         onBack={() => setView({ kind: 'book', book })}
-        onTest={() => setView({ kind: 'test', scope: { type: 'lesson', lessonId: lesson.id }, back: base })}
       />
     );
   } else if (base.kind === 'book') {

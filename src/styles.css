@@ -658,3 +658,41 @@ input, textarea, select, button { color-scheme: dark; }
 }
 .skill-card:not(.on) .skill-check { background: rgba(255,255,255,0.08); border: 1px solid var(--line); }
 .skill-card:not(.on) { opacity: 0.7; }
+
+/* Confetti for a finished lesson (burst) or book (bigger, longer, with a banner) */
+.confetti-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 120; }
+.confetti-piece { position: absolute; top: -24px; opacity: 0.95; animation-name: confetti-fall; animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1); animation-fill-mode: both; }
+@keyframes confetti-fall {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  100% { transform: translate3d(var(--drift), 110vh, 0) rotate(var(--spin)); opacity: 0.85; }
+}
+.confetti-banner {
+  position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%); padding: 16px 26px; border-radius: 18px;
+  background: rgba(11, 13, 23, 0.88); border: 1px solid var(--line); color: var(--ink); font-size: 22px; font-weight: 800;
+  box-shadow: 0 24px 60px -20px #000; white-space: nowrap; animation: confetti-banner-in 0.5s ease both;
+}
+.confetti-layer.big .confetti-banner { font-size: 32px; padding: 22px 36px; border-color: rgba(245, 158, 11, 0.6); }
+@keyframes confetti-banner-in {
+  from { opacity: 0; transform: translate(-50%, -40%) scale(0.9); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+/* Book page: Learning / Completed lessons tabs */
+.book-tabs { margin: 14px 0 18px; }
+.completed-list { display: grid; gap: 10px; width: min(760px, 100%); margin: 0 auto; }
+.completed-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border-radius: 16px; background: rgba(8, 10, 22, 0.5); border: 1px solid var(--line); }
+.completed-row h3 { margin: 0; font-size: 16px; }
+.completed-row p { margin: 2px 0 0; font-size: 13px; }
+.completed-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Revision session */
+.revision { max-width: 560px; text-align: left; }
+.revision-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.revision-head h2 { margin: 4px 0 0; font-size: 20px; }
+.revision-body { display: grid; gap: 14px; margin-top: 16px; justify-items: stretch; text-align: center; }
+.revision-lessons { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.revision-card { display: grid; gap: 14px; justify-items: center; padding: 22px 18px; border-radius: 18px; background: rgba(8, 10, 22, 0.5); border: 1px solid var(--line); }
+.revision-fr { font-size: 34px; font-weight: 800; }
+.revision-answer { display: grid; gap: 8px; }
+.revision-en { font-size: 20px; color: var(--accent-2); }
+.revision-actions { display: flex; gap: 10px; justify-content: center; }

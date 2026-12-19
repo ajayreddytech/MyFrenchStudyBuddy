@@ -84,7 +84,7 @@ export function AddWord({ lesson, uid, existing, onClose, onAdded }: Props) {
             disabled={loading || saving}
           />
           <button className="btn ghost small" type="submit" disabled={!word.trim() || loading || saving}>
-            {loading ? 'Writing…' : fields ? 'Rewrite' : 'Create card'}
+            {loading ? 'Writing…' : fields ? 'Rewrite' : 'Create Card'}
           </button>
         </form>
 
@@ -113,7 +113,7 @@ export function AddWord({ lesson, uid, existing, onClose, onAdded }: Props) {
         <div className="add-word-actions">
           <button className="btn ghost small" type="button" onClick={onClose} disabled={saving}>Cancel</button>
           <button className="btn success small" type="button" onClick={save} disabled={!canSave}>
-            {saving ? 'Saving…' : 'Save card'}
+            {saving ? 'Saving…' : 'Save Card'}
           </button>
         </div>
       </div>

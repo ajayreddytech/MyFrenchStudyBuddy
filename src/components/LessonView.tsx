@@ -7,15 +7,16 @@ import { playFrench } from '../speech';
 import { SwipeCard, type Exit } from './SwipeCard';
 import { ConfirmButton } from './ConfirmButton';
 import { AddWord } from './AddWord';
+import { celebrate } from '../celebrate';
+import { addLearnEntry } from '../learnLog';
 
 interface Props {
   lesson: Lesson;
   uid: string;
   onBack: () => void;
-  onTest: () => void;
 }
 
-export function LessonView({ lesson, uid, onBack, onTest }: Props) {
+export function LessonView({ lesson, uid, onBack }: Props) {
   const progress = useProgress(uid);
   // The lesson's cards plus any words the learner added to it.
   const custom = useCustomCards(uid, lesson.id);
@@ -60,6 +61,7 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
         setLastDeleted(null);
         setHistory(h => [...h, top.id]);
         progressStore.set(uid, top.id, 'read').catch(console.error);
+        addLearnEntry(uid, { kind: 'card', cardId: top.id, lessonId: lesson.id });
       }
     }, 280);
   };
@@ -117,10 +119,15 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
     const toClear = cards.filter(c => progress[c.id] !== 'deleted').map(c => c.id);
     progressStore.clear(uid, [...toClear, lessonKey(lesson.id)]).catch(console.error);
   };
-  const finishLesson = async () => {
-    await progressStore.set(uid, lessonKey(lesson.id), 'done').catch(console.error);
-    onBack();
-  };
+  // Once every card is read or deleted, the lesson marks itself done and moves to the Completed tab.
+  const lessonDone = progress[lessonKey(lesson.id)] === 'done';
+  useEffect(() => {
+    if (cards.length > 0 && remaining.length === 0 && !lessonDone) {
+      progressStore.set(uid, lessonKey(lesson.id), 'done').catch(console.error);
+      addLearnEntry(uid, { kind: 'lesson', lessonId: lesson.id });
+      celebrate('lesson');
+    }
+  }, [remaining.length, lessonDone, cards.length, uid, lesson.id]);
 
   const pct = cards.length ? Math.round(((read.length + deleted.length) / cards.length) * 100) : 0;
 
@@ -132,10 +139,6 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
           <span className="eyebrow lv-long">{lesson.book}</span>
           <h2>{lesson.label}</h2>
           <p className="muted lv-long">{lesson.subtitle}</p>
-        </div>
-        <div className="lv-actions">
-          <button className="btn test-btn" onClick={onTest}>📝 Test<span className="lv-long"> this lesson</span></button>
-          <button className="btn success" onClick={finishLesson}>✓<span className="lv-long"> Lesson</span> done</button>
         </div>
       </header>
 
@@ -151,14 +154,14 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
         <div className="lv-tools">
           <button className="btn ghost small" onClick={() => decide('undo')} disabled={history.length === 0} aria-label="Undo: bring back last read card (left arrow)">←<span className="lv-long"> Undo</span></button>
           {lastDeleted && (
-            <button className="btn ghost small undo-delete-btn" onClick={undoDelete} aria-label="Undo delete: bring back the card you just deleted">↶<span className="lv-long"> Undo delete</span></button>
+            <button className="btn ghost small undo-delete-btn" onClick={undoDelete} aria-label="Undo delete: bring back the card you just deleted">↶<span className="lv-long"> Undo Delete</span></button>
           )}
-          <button className="btn ghost small" onClick={() => setAdding(true)}>＋<span className="lv-long"> Add word</span></button>
-          <button className="btn ghost small" onClick={reloadAll} disabled={read.length === 0}>↻<span className="lv-long"> Reload read</span></button>
+          <button className="btn ghost small" onClick={() => setAdding(true)}>＋<span className="lv-long"> Add Word</span></button>
+          <button className="btn ghost small" onClick={reloadAll} disabled={read.length === 0}>↻<span className="lv-long"> Reload Read</span></button>
           <ConfirmButton
             className="btn ghost small"
-            label="⟲ Reset lesson"
-            confirmLabel="Reset this lesson?"
+            label="⟲ Reset Lesson"
+            confirmLabel="Reset This Lesson?"
             onConfirm={resetLesson}
           />
         </div>
@@ -167,11 +170,10 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
       {remaining.length === 0 ? (
         <div className="done">
           <div className="done-icon">🎉</div>
-          <h3>All cards done</h3>
-          <p className="muted">Reload the read cards to revise, or mark the lesson done.</p>
+          <h3>Lesson complete</h3>
+          <p className="muted">Find it in the Completed lessons tab to test yourself. You can also reload the read cards to revise.</p>
           <div className="done-actions">
-            <button className="btn primary" onClick={reloadAll} disabled={read.length === 0}>↻ Reload read cards</button>
-            <button className="btn success" onClick={finishLesson}>✓ Lesson done</button>
+            <button className="btn primary" onClick={reloadAll} disabled={read.length === 0}>↻ Reload Read Cards</button>
           </div>
         </div>
       ) : (

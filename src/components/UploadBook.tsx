@@ -78,7 +78,7 @@ export function UploadBook({ uid, onClose, onDone }: Props) {
         <div className="add-word-actions">
           <button className="btn ghost small" type="button" onClick={cancel}>{busy ? 'Stop' : 'Cancel'}</button>
           <button className="btn success small" type="button" onClick={start} disabled={!file || !title.trim() || busy}>
-            {busy ? 'Reading…' : 'Upload and read'}
+            {busy ? 'Reading…' : 'Upload And Read'}
           </button>
         </div>
       </div>
