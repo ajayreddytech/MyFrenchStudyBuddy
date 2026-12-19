@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useAuth } from './auth';
 import { SignIn } from './components/SignIn';
 import { Home } from './components/Home';
 import { BookView } from './components/BookView';
 import { LessonView } from './components/LessonView';
 import { TestPanel } from './components/TestPanel';
-import { lessons, lessonById } from './data';
+import { lessons as builtInLessons, toLessons, type Lesson } from './data';
+import { useUploadedBooks } from './books';
 
 type View =
   | { kind: 'home' }
@@ -16,13 +17,13 @@ type View =
 // What a test covers: one lesson, a whole book, or every book.
 type TestScope = { type: 'lesson'; lessonId: string } | { type: 'book'; book: string } | { type: 'all' };
 
-function scopeCards(scope: TestScope) {
-  if (scope.type === 'lesson') return lessonById(scope.lessonId)?.cards ?? [];
-  if (scope.type === 'book') return lessons.filter(l => l.book === scope.book).flatMap(l => l.cards);
-  return lessons.flatMap(l => l.cards);
+function scopeCards(all: Lesson[], scope: TestScope) {
+  if (scope.type === 'lesson') return all.find(l => l.id === scope.lessonId)?.cards ?? [];
+  if (scope.type === 'book') return all.filter(l => l.book === scope.book).flatMap(l => l.cards);
+  return all.flatMap(l => l.cards);
 }
-function scopeTitle(scope: TestScope) {
-  if (scope.type === 'lesson') return lessonById(scope.lessonId)?.label ?? 'Lesson';
+function scopeTitle(all: Lesson[], scope: TestScope) {
+  if (scope.type === 'lesson') return all.find(l => l.id === scope.lessonId)?.label ?? 'Lesson';
   if (scope.type === 'book') return scope.book;
   return 'All books';
 }
@@ -30,6 +31,12 @@ function scopeTitle(scope: TestScope) {
 export default function App() {
   const { user, loading, logout } = useAuth();
   const [view, setView] = useState<View>({ kind: 'home' });
+  const uploaded = useUploadedBooks(user?.uid ?? '');
+  // The built-in book first, then every uploaded PDF book, all in one list.
+  const allLessons = useMemo(
+    () => [...builtInLessons, ...toLessons(uploaded.flatMap(b => b.lessons))],
+    [uploaded],
+  );
 
   if (loading) return <div className="splash"><div className="spinner" /></div>;
   if (!user) return <SignIn />;
@@ -39,7 +46,7 @@ export default function App() {
   let screen;
 
   if (base.kind === 'lesson') {
-    const lesson = lessonById(base.lessonId);
+    const lesson = allLessons.find(l => l.id === base.lessonId);
     const book = lesson?.book ?? '';
     screen = lesson && (
       <LessonView
@@ -53,6 +60,7 @@ export default function App() {
     screen = (
       <BookView
         book={base.book}
+        lessons={allLessons}
         uid={user.uid}
         onClose={() => setView({ kind: 'home' })}
         onOpenLesson={id => setView({ kind: 'lesson', lessonId: id })}
@@ -67,6 +75,7 @@ export default function App() {
     screen = (
       <Home
         user={user}
+        lessons={allLessons}
         onOpenBook={book => setView({ kind: 'book', book })}
         onTest={() => setView({ kind: 'test', scope: { type: 'all' }, back: { kind: 'home' } })}
         onLogout={logout}
@@ -79,8 +88,8 @@ export default function App() {
       {screen}
       {view.kind === 'test' && (
         <TestPanel
-          title={scopeTitle(view.scope)}
-          cards={scopeCards(view.scope)}
+          title={scopeTitle(allLessons, view.scope)}
+          cards={scopeCards(allLessons, view.scope)}
           onClose={() => setView(view.back)}
         />
       )}

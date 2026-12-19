@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import type { AppUser } from '../auth';
-import { lessons } from '../data';
+import type { Lesson } from '../data';
 import { bookKey, lessonKey, progressStore } from '../progress';
 import { useProgress } from '../useProgress';
+import { UploadBook } from './UploadBook';
 
 interface Props {
   user: AppUser;
+  lessons: Lesson[]; // the built-in book plus any uploaded PDF books
   onOpenBook: (book: string) => void;
   onTest: (lessonId: string | null) => void;
   onLogout: () => Promise<void>;
@@ -18,10 +20,12 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'All books' },
 ];
 
-export function Home({ user, onOpenBook, onTest, onLogout }: Props) {
+export function Home({ user, lessons, onOpenBook, onTest, onLogout }: Props) {
   const progress = useProgress(user.uid);
   const [filter, setFilter] = useState<Filter>('active');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [notice, setNotice] = useState('');
   const books = [...new Set(lessons.map(l => l.book))];
   const totalCards = lessons.reduce((n, l) => n + l.cards.length, 0);
   const doneBooks = books.filter(b => progress[bookKey(b)] === 'done').length;
@@ -75,7 +79,9 @@ export function Home({ user, onOpenBook, onTest, onLogout }: Props) {
         ) : (
           <button className="btn ghost small" onClick={() => setConfirmReset(true)}>⟲ Reset everything</button>
         )}
+        <button className="btn ghost small" onClick={() => setUploading(true)}>＋ Upload PDF book</button>
       </div>
+      {notice && <div className="banner">{notice}</div>}
 
       <div className="shelf">
         {books
@@ -126,6 +132,14 @@ export function Home({ user, onOpenBook, onTest, onLogout }: Props) {
         <span>French Study Buddy · {totalCards} cards · {lessons.length} lessons</span>
         <span className="muted">Tap a book to open it · Tap a lesson to study it</span>
       </footer>
+
+      {uploading && (
+        <UploadBook
+          uid={user.uid}
+          onClose={() => setUploading(false)}
+          onDone={title => { setUploading(false); setNotice(`"${title}" is ready. Its lessons are in the list below.`); }}
+        />
+      )}
 
       {books.every(b => !visible(progress[bookKey(b)] === 'done')) && (
         <div className="empty">

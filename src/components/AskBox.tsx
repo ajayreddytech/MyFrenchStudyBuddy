@@ -37,6 +37,16 @@ export function AskBox({ card }: { card: Card }) {
   const beforeMic = useRef('');
   const heard = useRef('');
 
+  // Esc closes the answer or error message, so it never blocks the card.
+  useEffect(() => {
+    if (!answer && !error) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setAnswer(''); setError(''); }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [answer, error]);
+
   // Stop the mic and any pending request if the card leaves the screen.
   useEffect(() => () => {
     recRef.current?.stop();

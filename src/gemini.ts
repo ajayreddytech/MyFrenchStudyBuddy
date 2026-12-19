@@ -49,6 +49,23 @@ export async function createCard(word: string, lessonTitle: string, signal?: Abo
   return data.card;
 }
 
+export interface BookChunkCard {
+  fr: string;
+  en: string;
+  when: string;
+  easy: string;
+  ipa: string;
+}
+
+// Turns one part of an uploaded PDF into lessons and cards. currentLesson is the lesson the text continues, if any.
+export async function extractBookChunk(text: string, bookTitle: string, currentLesson: string, signal?: AbortSignal): Promise<{ name: string; title: string; cards: BookChunkCard[] }[]> {
+  const data = await post<{ lessons?: { name: string; title: string; cards: BookChunkCard[] }[] }>(
+    { task: 'book', text, bookTitle, currentLesson },
+    signal,
+  );
+  return data.lessons ?? [];
+}
+
 // Turns a spoken transcript (English and French mixed, letters spelled out) into the question the learner meant.
 export async function cleanSpeech(card: Card, transcript: string, signal?: AbortSignal): Promise<string> {
   const data = await post<{ question?: string }>({ task: 'clean', transcript, card: cardPayload(card) }, signal);

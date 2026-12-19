@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Lesson } from '../data';
+import { uniqueCards, type Lesson } from '../data';
 import { lessonKey, progressStore } from '../progress';
 import { useProgress } from '../useProgress';
 import { useCustomCards } from '../customCards';
@@ -19,7 +19,7 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
   const progress = useProgress(uid);
   // The lesson's cards plus any words the learner added to it.
   const custom = useCustomCards(uid, lesson.id);
-  const cards = [...lesson.cards, ...custom.map(c => ({ ...c, lessonLabel: lesson.label }))];
+  const cards = uniqueCards([...lesson.cards, ...custom.map(c => ({ ...c, lessonLabel: lesson.label }))]);
   const [adding, setAdding] = useState(false);
   const [exiting, setExiting] = useState<{ id: string; kind: Exit } | null>(null);
   // Cards marked read in this session, most recent last. ← brings the latest one back.
@@ -84,8 +84,8 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
       } else if (e.key === 'ArrowRight' || e.key === 'Enter') {
         e.preventDefault();
         decide('right');
-      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-        // ↑ plays the top card like Listen; ↓ plays it slowly like Slow.
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === ' ') {
+        // ↑ or Space plays the top card like Listen; ↓ plays it slowly like Slow.
         e.preventDefault();
         const top = active[0];
         if (top) playFrench(top.fr, e.key === 'ArrowDown');
@@ -149,6 +149,10 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
           </div>
         </div>
         <div className="lv-tools">
+          <button className="btn ghost small" onClick={() => decide('undo')} disabled={history.length === 0} aria-label="Undo: bring back last read card (left arrow)">←<span className="lv-long"> Undo</span></button>
+          {lastDeleted && (
+            <button className="btn ghost small undo-delete-btn" onClick={undoDelete} aria-label="Undo delete: bring back the card you just deleted">↶<span className="lv-long"> Undo delete</span></button>
+          )}
           <button className="btn ghost small" onClick={() => setAdding(true)}>＋<span className="lv-long"> Add word</span></button>
           <button className="btn ghost small" onClick={reloadAll} disabled={read.length === 0}>↻<span className="lv-long"> Reload read</span></button>
           <ConfirmButton
@@ -189,41 +193,6 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
             })}
           </main>
 
-          <footer className="lv-footer">
-            <div className="controls">
-              <button
-                className="ctrl undo-btn"
-                onClick={() => decide('undo')}
-                disabled={history.length === 0}
-                aria-label="Undo: bring back last read card (left arrow)"
-              >
-                <kbd>←</kbd> Undo
-              </button>
-              {lastDeleted && (
-                <button className="ctrl undo-delete-btn" onClick={undoDelete} aria-label="Undo delete: bring back the card you just deleted">
-                  ↶ Undo delete
-                </button>
-              )}
-              <button
-                className="ctrl listen-btn"
-                onClick={() => active[0] && playFrench(active[0].fr, false)}
-                aria-label="Listen (up arrow)"
-              >
-                <kbd>↑</kbd> Listen
-              </button>
-              <button
-                className="ctrl slow-btn"
-                onClick={() => active[0] && playFrench(active[0].fr, true)}
-                aria-label="Slow (down arrow)"
-              >
-                <kbd>↓</kbd> Slow
-              </button>
-              <button className="ctrl read-btn" onClick={() => decide('right')} aria-label="Mark read (right arrow)">
-                Read <kbd>→</kbd>
-              </button>
-            </div>
-            <p className="hint">Enter also marks read · Delete (top-right of the card) removes it for good · Undo delete brings back the last one</p>
-          </footer>
         </>
       )}
 
@@ -231,6 +200,7 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
         <AddWord
           lesson={lesson}
           uid={uid}
+          existing={cards.map(c => c.fr)}
           onClose={() => setAdding(false)}
           onAdded={id => { setAdding(false); setFront(id); }}
         />

@@ -1,0 +1,48 @@
+# Project notes: rules and changes
+
+These are the rules the app follows, so that every book (built-in or uploaded) is treated the same way.
+
+## Rules that apply to every book
+
+1. **Card fields:** every card has `fr` (French), `en` (English), `when` (usage note), `easy` (simple pronunciation with the stressed syllable in capitals), `ipa` (IPA in slashes).
+2. **Context in brackets:** when a French word or phrase is only used in some context (formal or informal, one or several people, a time of day, going to bed, leaving in the evening), the English line adds that context in brackets. Example: `see you soon (in the near future, not a set time)`.
+3. **Accents and articles:** French is written correctly with accents, apostrophes and articles for nouns. Plain-typed text is corrected (`ca va` → `ça va`, `chat` → `le chat`).
+4. **Beginner order:** cards in a lesson go from the simplest and most useful (greetings, basic sentences) to harder or less common words. Related words stay together.
+5. **No repeats in a lesson:** the same French in one lesson is shown once. Matching ignores capitals, punctuation and accents. The first copy is kept.
+6. **Stable card ids:** every card has a fixed `id`. Progress is saved against that id, so reordering or removing hidden repeats never moves anyone's progress.
+7. **Deleting is permanent:** a card marked deleted stays deleted through Reload read, Reset lesson and Reset everything. Only "Undo delete", right after a delete in the same session, brings it back.
+8. **Added words:** a word the learner adds is written by Gemini, shown for checking (every field editable), and not saved twice in the same lesson.
+
+## Features
+
+- **Lessons and cards:** Home lists books, a book lists lessons, a lesson is studied one card at a time. Lessons unlock in order inside a book.
+- **Card controls:** swipe or arrow keys. Left = undo last read card, Right or Enter = read, Up or Space = play the French word, Down = play slowly, Delete = delete for good. Undo and Undo delete are in the lesson header.
+- **Ask AI:** type or speak a question about the card. The answer appears under the card. Esc or ✕ closes it.
+- **Add word:** in a lesson, type a French word or phrase, Gemini writes the full card, you check it and save.
+- **Extra lesson:** "Extra · Monsieur, madame, mademoiselle" in ALF-1, placed after Lesson 10. Its words also appear in the original lessons.
+- **Duplicate removal:** repeats inside a lesson are hidden at load time (the data file is not edited, to keep progress).
+- **Upload PDF book:** Home → "＋ Upload PDF book". The PDF is read in the browser, split into small parts, each part goes to Gemini, and the results are joined into lessons and cards with the same rules above. Stored per Google account in Firestore, or in the browser when Firebase is off.
+
+## Storage
+
+- Progress: `users/{uid}/progress/{cardId}` (Firestore) or `alf-progress:{uid}` (browser).
+- Added words: `users/{uid}/customCards/{cardId}` or `alf-custom:{uid}`.
+- Uploaded books: `users/{uid}/books/{bookId}` or `alf-books:{uid}`. One Firestore document holds a whole book, which must stay under Firestore's 1 MB limit.
+- `firestore.rules` must be published for the Firebase project after any change to it.
+
+## Change log
+
+- Built-in ALF-1 book: lessons and cards in beginner order; stable card ids added to the data file.
+- Extra lesson added (30 cards).
+- Bracketed usage notes added to ambiguous French phrases.
+- Duplicates hidden at load time; Add word refuses a word already in the lesson.
+- Header holds Undo and Undo delete; footer control row removed.
+- Ask AI answer closes with ✕ or Esc and sits above the card text.
+- Space bar plays the French word, same as the up arrow.
+- PDF book upload: reader, AI part-by-part extraction, storage, Home button (in progress when this file was written).
+
+## Open items
+
+- Uploaded books show on Home and in their book page. Deleting an uploaded book is not built yet.
+- Added words appear only in their lesson; the book and home counts do not include them yet.
+- Long PDFs take many requests. If a part times out on the server, make the parts smaller (see `MAX_CHUNK_CHARS` and `MAX_PAGES_PER_CHUNK` in `src/pdfBook.ts`).

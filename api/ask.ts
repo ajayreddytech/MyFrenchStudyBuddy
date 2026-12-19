@@ -47,12 +47,27 @@ type GeminiResult = { text: string } | { error: string };
 
 // Task 'create': the learner types just a French word or phrase; Gemini writes the whole card.
 const CREATE_SYSTEM = `You make flashcards for an English-speaking learner of French (ALF-1 course). Accuracy matters more than anything.
-Given a French word or phrase, reply with one JSON object with these keys:
-- "fr": the French as it should be written, with accents and the article for nouns (le, la, l', les). Fix small spelling mistakes. Keep phrases as phrases.
+Given a French word or phrase, reply with one JSON object with these keys.
+The learner often types French in plain letters: no accents, no cedilla, no apostrophes, all lower case, sometimes no article. Restore everything properly.
+- "fr": the French exactly as it should be written: accents (é, è, ê, à, ù, ç, ô, î, œ), apostrophes, capital letters for names, and the article for nouns (le, la, l', les). Examples: "ca va" becomes "ça va"; "a bientot" becomes "à bientôt"; "chat" becomes "le chat"; "hexagone" becomes "l'hexagone"; "paris" becomes "Paris". Fix small spelling mistakes. Keep phrases as phrases.
 - "en": the short English meaning. If the French is only used in some context (formal or informal, one person or several, a time of day, going to bed, leaving in the evening, and so on), add that context in brackets after the meaning, for example "see you soon (in the near future, not a set time)" or "How are you? (informal, to a friend)".
 - "when": one to three short sentences on when and how to use it, including the gender or article reason when relevant, for example "Use la (feminine). Why: country ending in -e is feminine." Say which of tu or vous it goes with, if relevant.
-- "easy": a simple pronunciation using English letters, for example "lah FRAHNS".
-- "ipa": the IPA pronunciation in slashes, for example "/la fʁɑ̃s/".
+- "easy": a simple pronunciation using English letters, with the stressed syllable in capitals, for example "lah FRAHNS" or "ah bee-ahn-TOH". It must match the "fr" you wrote.
+- "ipa": the standard IPA pronunciation of the "fr" you wrote, in slashes, for example "/la fʁɑ̃s/" or "/a bjɛ̃tó/".
+If you are not certain of something, say so in "when" instead of guessing. Output only the JSON object.`;
+
+// Task 'book': one part of an uploaded PDF becomes lessons and cards. Same card rules as the built-in book.
+const BOOK_SYSTEM = `You turn pages from a French textbook into flashcards for an English-speaking beginner. Accuracy matters more than anything.
+Reply with one JSON object: {"lessons": [{"name": "...", "title": "...", "cards": [{"fr": "...", "en": "...", "when": "...", "easy": "...", "ipa": "..."}]}]}
+Rules:
+- "name" and "title" come from the lesson headings in the text: name like "Lesson 3", title the heading text. If the pages continue a lesson that was already started, use the given current lesson name. If there is no heading at all, use the current lesson name, or "Part 1" when none is given.
+- Make cards only from French words and phrases a learner should know. Skip instructions, page numbers, exercise numbers and English-only text.
+- "fr": the French exactly as it should be written, with accents, apostrophes and the article for nouns (le, la, l', les). Fix plain-typed text.
+- "en": the short English meaning. If the French is only used in some context (formal or informal, one or several people, a time of day, going to bed, leaving in the evening), add that context in brackets after the meaning, for example "see you soon (in the near future, not a set time)".
+- "when": one to three short sentences on when and how to use it, including the gender or article reason when relevant, and whether it goes with tu or vous.
+- "easy": a simple pronunciation using English letters, with the stressed syllable in capitals. "ipa": the standard IPA in slashes.
+- Order the cards for a beginner: the simplest and most useful words and greetings first, then the words that build on them, and the harder or less common words last. Keep related words together.
+- Do not repeat a card within the reply.
 If you are not certain of something, say so in "when" instead of guessing. Output only the JSON object.`;
 
 async function callGemini(apiKey: string, system: string, text: string, maxOutputTokens: number, temperature: number, json = false): Promise<GeminiResult> {
@@ -122,6 +137,46 @@ export default async function handler(req: any, res: any) {
           easy: str(parsed.easy, 80).trim(),
           ipa: str(parsed.ipa, 120).trim(),
         },
+      });
+    } catch {
+      res.status(502).json({ error: 'Could not reach Gemini. Check your connection and try again.' });
+    }
+    return;
+  }
+
+  if (body.task === 'book') {
+    const text = str(body.text, 12000).trim();
+    if (!text) {
+      res.status(400).json({ error: 'These pages had no text to read.' });
+      return;
+    }
+    const bookTitle = str(body.bookTitle, 120).trim();
+    const currentLesson = str(body.currentLesson, 120).trim();
+    try {
+      const r = await callGemini(apiKey, BOOK_SYSTEM, `Book: ${bookTitle || 'unnamed'}\nCurrent lesson name: ${currentLesson || 'none yet'}\n\nPages:\n${text}`, 8192, 0.2, true);
+      if ('error' in r) { res.status(502).json({ error: r.error }); return; }
+      let parsed: any;
+      try {
+        parsed = JSON.parse(r.text);
+      } catch {
+        res.status(502).json({ error: 'These pages did not come back in the right form. Try again.' });
+        return;
+      }
+      const lessons = Array.isArray(parsed?.lessons) ? parsed.lessons.slice(0, 20) : [];
+      res.status(200).json({
+        lessons: lessons.map((l: any) => ({
+          name: str(l?.name, 80).trim(),
+          title: str(l?.title, 160).trim(),
+          cards: (Array.isArray(l?.cards) ? l.cards.slice(0, 200) : [])
+            .map((c: any) => ({
+              fr: str(c?.fr, 200).trim(),
+              en: str(c?.en, 300).trim(),
+              when: str(c?.when, 600).trim(),
+              easy: str(c?.easy, 120).trim(),
+              ipa: str(c?.ipa, 160).trim(),
+            }))
+            .filter((c: { fr: string; en: string }) => c.fr && c.en),
+        })),
       });
     } catch {
       res.status(502).json({ error: 'Could not reach Gemini. Check your connection and try again.' });

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import type { Lesson } from '../data';
-import { lessons } from '../data';
 import { bookKey, lessonKey, progressStore } from '../progress';
 import { useProgress } from '../useProgress';
 import { ConfirmButton } from './ConfirmButton';
 
 interface Props {
   book: string;
+  lessons: Lesson[]; // the built-in book plus any uploaded PDF books
   uid: string;
   onClose: () => void;
   onOpenLesson: (lessonId: string) => void;
@@ -14,7 +14,7 @@ interface Props {
 }
 
 // One lesson at a time. A lesson unlocks only when every lesson before it in this book is done.
-export function BookView({ book, uid, onClose, onOpenLesson, onTest }: Props) {
+export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: Props) {
   const progress = useProgress(uid);
   const bookLessons = lessons.filter(l => l.book === book);
   const cardCount = bookLessons.reduce((n, l) => n + l.cards.length, 0);
