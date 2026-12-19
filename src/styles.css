@@ -234,6 +234,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 }
 .undo-btn { background: rgba(124, 92, 255, 0.18); border-color: rgba(124, 92, 255, 0.45); }
 .undo-btn:hover:not(:disabled) { background: rgba(124, 92, 255, 0.3); }
+.undo-delete-btn { background: rgba(244, 63, 94, 0.14); border-color: rgba(244, 63, 94, 0.4); }
+.undo-delete-btn:hover { background: rgba(244, 63, 94, 0.26); }
 
 /* ---- Ask the AI about a card ---- */
 .ask-box { margin-top: 10px; display: grid; gap: 8px; cursor: default; user-select: text; touch-action: auto; }

@@ -20,6 +20,8 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
   const [history, setHistory] = useState<string[]>([]);
   // A card brought back with ← is shown first until it is decided again.
   const [front, setFront] = useState<string | null>(null);
+  // The card deleted most recently in this session, so a mistaken delete can be undone.
+  const [lastDeleted, setLastDeleted] = useState<string | null>(null);
 
   const remaining = lesson.cards.filter(c => !progress[c.id]);
   const frontCard = front ? remaining.find(c => c.id === front) : undefined;
@@ -46,8 +48,10 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
       setExiting(null);
       setFront(null);
       if (kind === 'delete') {
+        setLastDeleted(top.id);
         progressStore.set(uid, top.id, 'deleted').catch(console.error);
       } else {
+        setLastDeleted(null);
         setHistory(h => [...h, top.id]);
         progressStore.set(uid, top.id, 'read').catch(console.error);
       }
@@ -85,15 +89,25 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  // Brings back the card deleted by mistake. Only works right after the delete, in this session.
+  const undoDelete = () => {
+    if (!lastDeleted || exiting) return;
+    const id = lastDeleted;
+    setLastDeleted(null);
+    setFront(id);
+    progressStore.clear(uid, [id]).catch(console.error);
+  };
   const reloadAll = () => {
     setHistory([]);
     setFront(null);
+    setLastDeleted(null);
     progressStore.clear(uid, read.map(c => c.id)).catch(console.error);
   };
   // Clears every read card in this lesson and the lesson's Done flag. Deleted cards stay deleted.
   const resetLesson = () => {
     setHistory([]);
     setFront(null);
+    setLastDeleted(null);
     const toClear = lesson.cards.filter(c => progress[c.id] !== 'deleted').map(c => c.id);
     progressStore.clear(uid, [...toClear, lessonKey(lesson.id)]).catch(console.error);
   };
@@ -178,6 +192,11 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
               >
                 <kbd>←</kbd> Undo
               </button>
+              {lastDeleted && (
+                <button className="ctrl undo-delete-btn" onClick={undoDelete} aria-label="Undo delete: bring back the card you just deleted">
+                  ↶ Undo delete
+                </button>
+              )}
               <button
                 className="ctrl listen-btn"
                 onClick={() => active[0] && playFrench(active[0].fr, false)}
@@ -196,7 +215,7 @@ export function LessonView({ lesson, uid, onBack, onTest }: Props) {
                 Read <kbd>→</kbd>
               </button>
             </div>
-            <p className="hint">Enter also marks read · Delete (top-right of the card) removes it for good</p>
+            <p className="hint">Enter also marks read · Delete (top-right of the card) removes it for good · Undo delete brings back the last one</p>
           </footer>
         </>
       )}
