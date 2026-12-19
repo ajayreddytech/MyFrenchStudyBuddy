@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useAuth } from './auth';
+import { useProgress } from './useProgress';
 import { SignIn } from './components/SignIn';
 import { Home } from './components/Home';
 import { BookView } from './components/BookView';
@@ -44,12 +45,18 @@ export default function App() {
   const [view, setView] = useState<View>({ kind: 'home' });
   // Test choices live here, so closing a test brings them back.
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [testSkills, setTestSkills] = useState<Skill[]>([]);
+  const [testSkills, setTestSkills] = useState<Skill[]>(['listen', 'read']); // both skills on by default
   const uploaded = useUploadedBooks(user?.uid ?? '');
+  const progress = useProgress(user?.uid ?? '');
   // The built-in book first, then every uploaded PDF book, all in one list.
   const allLessons = useMemo(
     () => [...builtInLessons, ...toLessons(uploaded.flatMap(b => b.lessons))],
     [uploaded],
+  );
+  // Deleted cards are gone for good, so tests and test counts leave them out.
+  const testLessons = useMemo(
+    () => allLessons.map(l => ({ ...l, cards: l.cards.filter(c => progress[c.id] !== 'deleted') })),
+    [allLessons, progress],
   );
 
   if (loading) return <div className="splash"><div className="spinner" /></div>;
@@ -104,7 +111,7 @@ export default function App() {
       {screen}
       {view.kind === 'pick' && (
         <TestPicker
-          lessons={allLessons}
+          lessons={testLessons}
           picked={picked}
           setPicked={setPicked}
           onStart={ids => setView({ kind: 'test', scope: { type: 'lessons', ids }, back: { kind: 'pick', back: { kind: 'home' } } })}
@@ -113,8 +120,8 @@ export default function App() {
       )}
       {view.kind === 'test' && (
         <TestPanel
-          title={scopeTitle(allLessons, view.scope)}
-          cards={scopeCards(allLessons, view.scope)}
+          title={scopeTitle(testLessons, view.scope)}
+          cards={scopeCards(testLessons, view.scope)}
           skills={testSkills}
           onSkillsChange={setTestSkills}
           onClose={() => setView(view.back)}

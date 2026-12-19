@@ -20,9 +20,10 @@ interface Question {
 }
 interface Outcome { question: Question; correct: boolean; given: string }
 
-// Accent-, case- and punctuation-insensitive comparison for typed French.
+// Accents count: é, è, à, ç, ô and so on must match exactly. Case, extra spaces, curly apostrophes and
+// punctuation do not count.
 const norm = (s: string) =>
-  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  s.normalize('NFC').replace(/[’‘]/g, "'").toLowerCase().replace(/[.!?,;:«»"]/g, '').replace(/\s+/g, ' ').trim();
 
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
@@ -61,7 +62,7 @@ interface Props {
 
 export function TestPanel({ title, cards, onClose, skills, onSkillsChange }: Props) {
   const [phase, setPhase] = useState<'setup' | 'run' | 'result'>('setup');
-  const chosen = skills; // nothing selected until the learner picks
+  const chosen = skills; // starts with both skills on (set in App); the learner can untick either
   const setChosen = (update: (c: Skill[]) => Skill[]) => onSkillsChange(update(chosen));
   const [questions, setQuestions] = useState<Question[]>([]);
   const [index, setIndex] = useState(0);
@@ -70,6 +71,9 @@ export function TestPanel({ title, cards, onClose, skills, onSkillsChange }: Pro
   const [picked, setPicked] = useState<string | null>(null);
   const [spoken, setSpoken] = useState('');
   const [listening, setListening] = useState(false);
+  const [missed, setMissed] = useState(false); // first spoken try was wrong; one retry is left
+  const attemptsRef = useRef(0); // wrong tries on the current question (spoken or typed)
+  const typedRef = useRef<HTMLInputElement | null>(null);
   const recRef = useRef<{ stop(): void } | null>(null);
 
   const q = questions[index];
@@ -90,6 +94,8 @@ export function TestPanel({ title, cards, onClose, skills, onSkillsChange }: Pro
     setTyped('');
     setPicked(null);
     setSpoken('');
+    setMissed(false);
+    attemptsRef.current = 0;
     if (q.skill === 'listen') playFrench(q.card.fr, false);
   }, [index, phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -130,13 +136,22 @@ export function TestPanel({ title, cards, onClose, skills, onSkillsChange }: Pro
     e?.preventDefault();
     if (!q || done || !typed.trim()) return;
     const correct = norm(typed) === norm(q.card.fr);
-    answered({ question: q, correct, given: typed.trim() });
+    // One retry after a wrong first try. The answer is shown after the second wrong try.
+    if (correct || attemptsRef.current >= 1) {
+      answered({ question: q, correct, given: typed.trim() });
+      return;
+    }
+    attemptsRef.current = 1;
+    setMissed(true);
+    setTyped('');
+    setTimeout(() => typedRef.current?.focus(), 0);
   };
 
-  // Speak: listen for the French and compare it with the card.
-  const toggleMic = () => {
-    if (!SpeechRecognitionAPI || !q) return;
-    if (listening) { recRef.current?.stop(); return; }
+  // Speak: listen for the French and compare it with the card. The mic starts by itself on each speaking
+  // question. A wrong first try gives one retry; the second wrong try counts as wrong.
+  const startMic = () => {
+    if (!SpeechRecognitionAPI || !q || q.skill !== 'read') return;
+    recRef.current?.stop();
     const rec = new SpeechRecognitionAPI();
     rec.lang = 'fr-FR';
     rec.continuous = false;
@@ -145,17 +160,35 @@ export function TestPanel({ title, cards, onClose, skills, onSkillsChange }: Pro
       let text = '';
       for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript;
       setSpoken(text.trim());
-      const correct = norm(text) === norm(q.card.fr) || norm(text).endsWith(norm(q.card.fr.replace(/^(le|la|les|l|un|une|des|du|de)\s*/i, '')));
-      answered({ question: q, correct, given: text.trim() });
+      // The article is optional when speaking (la France or France), but the accents must match.
+      const correct = norm(text) === norm(q.card.fr) || norm(text).endsWith(norm(q.card.fr.replace(/^(le|la|les|l'|l|un|une|des|du|de)\s*/i, '')));
+      if (correct || attemptsRef.current >= 1) {
+        answered({ question: q, correct, given: text.trim() });
+        return;
+      }
+      attemptsRef.current = 1;
+      setMissed(true);
     };
-    rec.onend = () => { setListening(false); recRef.current = null; };
-    rec.onerror = () => setListening(false);
+    rec.onend = () => { if (recRef.current === rec) recRef.current = null; setListening(false); };
+    rec.onerror = () => { if (recRef.current === rec) recRef.current = null; setListening(false); };
     recRef.current = rec;
     setListening(true);
-    rec.start();
+    try { rec.start(); } catch { setListening(false); }
+  };
+  const toggleMic = () => {
+    if (listening) { recRef.current?.stop(); return; }
+    setMissed(false);
+    startMic();
   };
 
-  // Keyboard: 1–4 choose an option, Enter goes on.
+  // Start the mic by itself when a speaking question appears.
+  useEffect(() => {
+    if (phase !== 'run' || !q || q.skill !== 'read' || done) return;
+    const t = setTimeout(() => startMic(), 400);
+    return () => clearTimeout(t);
+  }, [index, phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keyboard: 1–4 choose an option, Enter or → goes on to the next question once this one is answered.
   useEffect(() => {
     if (phase !== 'run') return;
     const onKey = (e: KeyboardEvent) => {
@@ -165,7 +198,7 @@ export function TestPanel({ title, cards, onClose, skills, onSkillsChange }: Pro
         const opt = q.options[Number(e.key) - 1];
         if (opt) pickOption(opt);
       }
-      if (e.key === 'Enter' && done) next();
+      if ((e.key === 'Enter' || e.key === 'ArrowRight') && done) next();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -320,25 +353,30 @@ export function TestPanel({ title, cards, onClose, skills, onSkillsChange }: Pro
 
         {/* Typed answers */}
         {q.typed && !done && (
+          <>
+          {missed && <p className="muted" style={{ textAlign: 'center' }}>Not quite. You have one more try.</p>}
           <form className="typed" onSubmit={submitTyped}>
             <input
+              ref={typedRef}
               autoFocus
               value={typed}
               onChange={e => setTyped(e.target.value)}
               placeholder="Type the French"
               aria-label="Type the French you heard"
             />
-            <button className="btn test-btn" type="submit" disabled={!typed.trim()}>Check</button>
+            <button className="btn test-btn" type="submit" disabled={!typed.trim()}>{missed ? 'Try Again' : 'Check'}</button>
           </form>
+          </>
         )}
 
         {/* Speaking */}
         {q.skill === 'read' && !done && (
           <div className="speak">
+            {missed && !listening && <p className="muted">Not quite. You said: {spoken}. You have one more try.</p>}
             {SpeechRecognitionAPI ? (
-              <button className={`mic-big${listening ? ' on' : ''}`} onClick={toggleMic} aria-label={listening ? 'Stop' : 'Start speaking'}>
+              <button className={`mic-big${listening ? ' on' : ''}`} onClick={toggleMic} aria-label={listening ? 'Stop' : missed ? 'Try once more' : 'Start speaking'}>
                 {listening ? <StopIcon size={22} /> : <MicIcon size={26} />}
-                <span>{listening ? 'Listening… Tap To Stop' : 'Tap And Say It'}</span>
+                <span>{listening ? 'Listening… Tap To Stop' : missed ? 'Try Once More' : 'Tap And Say It'}</span>
               </button>
             ) : (
               <p className="muted">Speech recognition is not available in this browser. Open this page in Chrome or Edge to test speaking.</p>

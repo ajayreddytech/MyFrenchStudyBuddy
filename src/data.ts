@@ -7,6 +7,7 @@ export interface Card {
   when: string;
   easy: string;
   ipa: string;
+  memo?: string; // A short memory sentence that shows how the word is used. Shown small at the bottom of the card.
   lessonId: string;
   lessonLabel: string;
 }

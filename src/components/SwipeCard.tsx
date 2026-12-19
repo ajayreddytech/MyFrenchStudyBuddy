@@ -96,6 +96,8 @@ export function SwipeCard({ card, isTop, depth, exit, onSwipe, onDelete }: Props
         </dl>
 
         <AskBox card={card} />
+
+        {card.memo && <p className="memo-foot">💡 {card.memo}</p>}
       </div>
       {isTop && onDelete && (
         <button
