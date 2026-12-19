@@ -22,6 +22,7 @@ export function LessonView({ lesson, uid, onBack }: Props) {
   const custom = useCustomCards(uid, lesson.id);
   const cards = uniqueCards([...lesson.cards, ...custom.map(c => ({ ...c, lessonLabel: lesson.label }))]);
   const [adding, setAdding] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [exiting, setExiting] = useState<{ id: string; kind: Exit } | null>(null);
   // Cards marked read in this session, most recent last. ← brings the latest one back.
   const [history, setHistory] = useState<string[]>([]);
@@ -134,11 +135,29 @@ export function LessonView({ lesson, uid, onBack }: Props) {
   return (
     <div className="lesson-page">
       <header className="lv-header">
-        <button className="btn ghost lv-back" onClick={onBack}>← Lessons</button>
+        <button className="btn ghost lv-back" onClick={onBack} aria-label="Back to lessons">←<span className="lv-long"> Lessons</span></button>
         <div className="lv-title">
           <span className="eyebrow lv-long">{lesson.book}</span>
           <h2>{lesson.label}</h2>
           <p className="muted lv-long">{lesson.subtitle}</p>
+        </div>
+        {/* Phone only: the less-used tools live in this menu. */}
+        <div className="menu-wrap lv-m">
+          <button className="btn ghost menu-btn" aria-label="Lesson options" aria-expanded={menuOpen} onClick={() => setMenuOpen(o => !o)}>⋯</button>
+          {menuOpen && (
+            <>
+              <div className="menu-scrim" onClick={() => setMenuOpen(false)} />
+              <div className="menu" role="menu" onClick={() => setMenuOpen(false)}>
+                <button role="menuitem" onClick={() => setAdding(true)}>＋ Add Word</button>
+                <button role="menuitem" onClick={reloadAll} disabled={read.length === 0}>↻ Reload Read Cards</button>
+                {lastDeleted && <button role="menuitem" onClick={undoDelete}>↶ Undo Delete</button>}
+                {/* Stop the menu closing on the first tap, so the confirm step can be shown. */}
+                <span onClick={e => e.stopPropagation()}>
+                  <ConfirmButton className="menu-item" label="⟲ Reset Lesson" confirmLabel="Reset This Lesson?" onConfirm={resetLesson} />
+                </span>
+              </div>
+            </>
+          )}
         </div>
       </header>
 
@@ -195,6 +214,12 @@ export function LessonView({ lesson, uid, onBack }: Props) {
             })}
           </main>
 
+          {/* Phone only: the card actions, big and labelled, under the thumb. */}
+          <nav className="lv-dock" aria-label="Card actions">
+            <button className="lv-dock-btn" onClick={() => decide('undo')} disabled={history.length === 0}><span>↶</span>Undo</button>
+            <button className="lv-dock-btn danger" onClick={() => decide('delete')}><span>🗑</span>Delete</button>
+            <button className="lv-dock-btn primary" onClick={() => decide('right')}><span>✓</span>Got It</button>
+          </nav>
         </>
       )}
 

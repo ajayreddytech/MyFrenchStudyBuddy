@@ -4,20 +4,18 @@ import { playFrench } from '../speech';
 import { SpeakerIcon, MicIcon, StopIcon } from './Icons';
 import { SpeechRecognitionAPI } from './AskBox';
 
-type Skill = 'listen' | 'speak' | 'read' | 'write';
+export type Skill = 'listen' | 'read';
 const SKILLS: { id: Skill; icon: string; title: string; hint: string }[] = [
-  { id: 'listen', icon: '🎧', title: 'Listen', hint: 'Hear the French, pick the phrase' },
-  { id: 'speak', icon: '🗣️', title: 'Speak', hint: 'See the English, say the French' },
-  { id: 'read', icon: '👀', title: 'Read', hint: 'Read the French, pick the meaning' },
-  { id: 'write', icon: '✍️', title: 'Write', hint: 'Type the spelling and the pronunciation' },
+  { id: 'listen', icon: '🎧', title: 'Listen & Write', hint: 'Hear the French, then pick it or type it' },
+  { id: 'read', icon: '🗣️', title: 'Read & Speak', hint: 'Read the French aloud, and it is checked' },
 ];
 const PER_SKILL = 10;
 
 interface Question {
   skill: Skill;
   card: Card;
-  // For Write: 'spelling' (English → French) or 'pronunciation' (French → easy sound).
-  writeKind?: 'spelling' | 'pronunciation';
+  // Listen & Write: true when the learner types what they heard, instead of picking it.
+  typed?: boolean;
   options?: string[];
 }
 interface Outcome { question: Question; correct: boolean; given: string }
@@ -25,8 +23,6 @@ interface Outcome { question: Question; correct: boolean; given: string }
 // Accent-, case- and punctuation-insensitive comparison for typed French.
 const norm = (s: string) =>
   s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-// Pronunciation: letters only, so "lah FRAHNS" and "lah-frahns" match.
-const letters = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '');
 
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
@@ -44,15 +40,11 @@ function buildQuestions(cards: Card[], skills: Skill[]): Question[] {
     const picked = shuffle(cards).slice(0, PER_SKILL);
     picked.forEach((card, i) => {
       if (skill === 'listen') {
+        if (i % 2 === 1) { out.push({ skill, card, typed: true }); return; }
         const wrong = shuffle(cards.filter(c => c.fr !== card.fr && c.fr !== '')).slice(0, 3).map(c => c.fr);
         out.push({ skill, card, options: shuffle([card.fr, ...wrong]) });
-      } else if (skill === 'read') {
-        const wrong = shuffle(cards.filter(c => c.en !== card.en)).slice(0, 3).map(c => c.en);
-        out.push({ skill, card, options: shuffle([card.en, ...wrong]) });
-      } else if (skill === 'speak') {
-        out.push({ skill, card });
       } else {
-        out.push({ skill, card, writeKind: i % 2 === 0 ? 'spelling' : 'pronunciation' });
+        out.push({ skill, card });
       }
     });
   }
@@ -63,11 +55,14 @@ interface Props {
   title: string;
   cards: Card[];
   onClose: () => void;
+  skills: Skill[]; // kept by the app, so the choice survives closing the test
+  onSkillsChange: (s: Skill[]) => void;
 }
 
-export function TestPanel({ title, cards, onClose }: Props) {
+export function TestPanel({ title, cards, onClose, skills, onSkillsChange }: Props) {
   const [phase, setPhase] = useState<'setup' | 'run' | 'result'>('setup');
-  const [chosen, setChosen] = useState<Skill[]>(['listen', 'speak', 'read', 'write']);
+  const chosen = skills; // nothing selected until the learner picks
+  const setChosen = (update: (c: Skill[]) => Skill[]) => onSkillsChange(update(chosen));
   const [questions, setQuestions] = useState<Question[]>([]);
   const [index, setIndex] = useState(0);
   const [outcomes, setOutcomes] = useState<Outcome[]>([]);
@@ -82,7 +77,7 @@ export function TestPanel({ title, cards, onClose }: Props) {
   const score = outcomes.filter(o => o.correct).length;
 
   const start = () => {
-    const qs = buildQuestions(cards, chosen.length ? chosen : SKILLS.map(s => s.id));
+    const qs = buildQuestions(cards, chosen);
     setQuestions(qs);
     setOutcomes([]);
     setIndex(0);
@@ -99,6 +94,9 @@ export function TestPanel({ title, cards, onClose }: Props) {
   }, [index, phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Stop the mic when leaving a question or the screen.
+  // Closing or finishing a run returns to the skill setup screen, keeping the choices.
+  const backToSetup = () => { recRef.current?.stop(); setListening(false); setPhase('setup'); };
+
   useEffect(() => () => recRef.current?.stop(), []);
   useEffect(() => { recRef.current?.stop(); setListening(false); }, [index]);
 
@@ -131,15 +129,8 @@ export function TestPanel({ title, cards, onClose }: Props) {
   const submitTyped = (e?: FormEvent) => {
     e?.preventDefault();
     if (!q || done || !typed.trim()) return;
-    const correct = q.writeKind === 'pronunciation'
-      ? letters(typed) === letters(q.card.easy)
-      : norm(typed) === norm(q.card.fr);
+    const correct = norm(typed) === norm(q.card.fr);
     answered({ question: q, correct, given: typed.trim() });
-  };
-
-  const selfGrade = (correct: boolean) => {
-    if (!q || done) return;
-    answered({ question: q, correct, given: spoken || (correct ? 'said it' : 'not quite') });
   };
 
   // Speak: listen for the French and compare it with the card.
@@ -232,7 +223,7 @@ export function TestPanel({ title, cards, onClose }: Props) {
             <span className="eyebrow">Result</span>
             <h2>{title}</h2>
           </div>
-          <button className="btn close-btn" onClick={onClose}>✕ Close</button>
+          <button className="btn close-btn" onClick={backToSetup}>✕ Close</button>
         </header>
         <div className="test-body">
           <div className="score-card">
@@ -278,24 +269,23 @@ export function TestPanel({ title, cards, onClose }: Props) {
   // ----- Run -----
   const progressPct = total ? Math.round((index / total) * 100) : 0;
   const skillMeta = SKILLS.find(s => s.id === q.skill)!;
-  const writeLabel = q.writeKind === 'pronunciation' ? 'Write the pronunciation' : 'Write the French spelling';
 
   return (
     <div className="test-screen">
       <header className="test-head">
         <div className="test-progress">
-          <span className="eyebrow">{skillMeta.icon} {skillMeta.title}{q.skill === 'write' ? ` · ${writeLabel.toLowerCase()}` : ''}</span>
+          <span className="eyebrow">{skillMeta.icon} {skillMeta.title}{q.typed ? ' · type what you hear' : ''}</span>
           <div className="test-track"><div style={{ width: `${progressPct}%` }} /></div>
           <span className="muted">Question {index + 1} of {total}</span>
         </div>
-        <button className="btn close-btn" onClick={onClose}>✕ Stop Test</button>
+        <button className="btn close-btn" onClick={backToSetup}>✕ Stop Test</button>
       </header>
 
       <div className="test-body">
         <div className="question">
           {q.skill === 'listen' && (
             <>
-              <p className="q-label">Which French phrase did you hear?</p>
+              <p className="q-label">{q.typed ? 'Type what you heard' : 'Which French phrase did you hear?'}</p>
               <button className="play-big" onClick={() => playFrench(q.card.fr, false)} aria-label="Play again">
                 <SpeakerIcon size={26} /> <span>Play Again</span>
               </button>
@@ -303,25 +293,11 @@ export function TestPanel({ title, cards, onClose }: Props) {
           )}
           {q.skill === 'read' && (
             <>
-              <p className="q-label">What does this mean?</p>
+              <p className="q-label">Read it aloud</p>
               <div className="q-fr">{q.card.fr}</div>
-            </>
-          )}
-          {q.skill === 'speak' && (
-            <>
-              <p className="q-label">Say this in French</p>
-              <div className="q-en">{q.card.en}</div>
               <button className="play-big small" onClick={() => playFrench(q.card.fr, false)}>
                 <SpeakerIcon size={18} /> <span>Hear It</span>
               </button>
-            </>
-          )}
-          {q.skill === 'write' && (
-            <>
-              <p className="q-label">{writeLabel}</p>
-              <div className={q.writeKind === 'pronunciation' ? 'q-fr' : 'q-en'}>
-                {q.writeKind === 'pronunciation' ? q.card.fr : q.card.en}
-              </div>
             </>
           )}
         </div>
@@ -343,21 +319,21 @@ export function TestPanel({ title, cards, onClose }: Props) {
         )}
 
         {/* Typed answers */}
-        {q.skill === 'write' && !done && (
+        {q.typed && !done && (
           <form className="typed" onSubmit={submitTyped}>
             <input
               autoFocus
               value={typed}
               onChange={e => setTyped(e.target.value)}
-              placeholder={q.writeKind === 'pronunciation' ? 'e.g. lah FRAHNS' : 'Type the French'}
-              aria-label={writeLabel}
+              placeholder="Type the French"
+              aria-label="Type the French you heard"
             />
             <button className="btn test-btn" type="submit" disabled={!typed.trim()}>Check</button>
           </form>
         )}
 
         {/* Speaking */}
-        {q.skill === 'speak' && !done && (
+        {q.skill === 'read' && !done && (
           <div className="speak">
             {SpeechRecognitionAPI ? (
               <button className={`mic-big${listening ? ' on' : ''}`} onClick={toggleMic} aria-label={listening ? 'Stop' : 'Start speaking'}>
@@ -365,12 +341,8 @@ export function TestPanel({ title, cards, onClose }: Props) {
                 <span>{listening ? 'Listening… Tap To Stop' : 'Tap And Say It'}</span>
               </button>
             ) : (
-              <p className="muted">Speech recognition is not available in this browser. Say it out loud, then grade yourself.</p>
+              <p className="muted">Speech recognition is not available in this browser. Open this page in Chrome or Edge to test speaking.</p>
             )}
-            <div className="self-grade">
-              <button className="btn ghost" onClick={() => selfGrade(false)}>✗ Not Quite</button>
-              <button className="btn success" onClick={() => selfGrade(true)}>✓ I Said It</button>
-            </div>
           </div>
         )}
 
@@ -380,10 +352,10 @@ export function TestPanel({ title, cards, onClose }: Props) {
             <strong>{last.correct ? '✓ Correct' : '✗ Not quite'}</strong>
             {!last.correct && (
               <span>
-                Answer: <b>{q.skill === 'listen' ? q.card.fr : q.skill === 'read' ? q.card.en : q.skill === 'speak' ? q.card.fr : q.writeKind === 'pronunciation' ? q.card.easy : q.card.fr}</b>
+                Answer: <b>{q.card.fr}</b>
               </span>
             )}
-            {spoken && q.skill === 'speak' && <span className="muted">You said: {spoken}</span>}
+            {spoken && q.skill === 'read' && <span className="muted">You said: {spoken}</span>}
           </div>
         )}
       </div>
@@ -392,7 +364,7 @@ export function TestPanel({ title, cards, onClose }: Props) {
         {done ? (
           <button className="btn primary big" onClick={next}>{index + 1 >= total ? 'See Result' : 'Next →'}</button>
         ) : (
-          <span className="muted">{q.options ? 'Tap an answer or press 1–4' : q.skill === 'speak' ? 'Say it, or grade yourself' : 'Type your answer and press Check'}</span>
+          <span className="muted">{q.options ? 'Tap an answer or press 1–4' : q.skill === 'read' ? 'Tap the mic and read it aloud' : 'Type your answer and press Check'}</span>
         )}
       </footer>
     </div>

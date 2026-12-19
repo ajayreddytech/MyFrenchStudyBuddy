@@ -4,21 +4,23 @@ import type { Lesson } from '../data';
 import { bookKey, lessonKey, progressStore } from '../progress';
 import { useProgress } from '../useProgress';
 import { UploadBook } from './UploadBook';
+import { ProfileMenu } from './ProfileMenu';
 import { RevisionPanel } from './RevisionPanel';
 import { useLearnLog } from '../learnLog';
 import { revisionFor, type Period } from '../revision';
 
 const REVISION_TITLES: Record<Period, string> = {
-  day: "Today's Revision",
-  week: "This Week's Revision",
-  month: "This Month's Revision",
+  day: "Day Revision",
+  week: "Week Revision",
+  month: "Month Revision",
 };
 
 interface Props {
   user: AppUser;
   lessons: Lesson[]; // the built-in book plus any uploaded PDF books
   onOpenBook: (book: string) => void;
-  onTest: (lessonId: string | null) => void;
+  onOpenLesson: (lessonId: string) => void;
+  onPickTest: () => void;
   onLogout: () => Promise<void>;
 }
 
@@ -29,53 +31,102 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'All Books' },
 ];
 
-export function Home({ user, lessons, onOpenBook, onTest, onLogout }: Props) {
+// Percentage, safe when the total is zero.
+const pct = (part: number, total: number) => (total ? Math.round((part / total) * 100) : 0);
+
+export function Home({ user, lessons, onOpenBook, onOpenLesson, onPickTest, onLogout }: Props) {
   const progress = useProgress(user.uid);
+  const learnLog = useLearnLog(user.uid);
   const [filter, setFilter] = useState<Filter>('active');
   const [confirmReset, setConfirmReset] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [revising, setRevising] = useState<Period | null>(null);
-  const learnLog = useLearnLog(user.uid);
   const [notice, setNotice] = useState('');
+
   const books = [...new Set(lessons.map(l => l.book))];
-  const totalCards = lessons.reduce((n, l) => n + l.cards.length, 0);
   const doneBooks = books.filter(b => progress[bookKey(b)] === 'done').length;
   const lessonsDone = lessons.filter(l => progress[lessonKey(l.id)] === 'done').length;
-  const cardsDone = lessons.flatMap(l => l.cards).filter(c => progress[c.id] === 'read' || progress[c.id] === 'deleted').length;
+  const totalCards = lessons.reduce((n, l) => n + l.cards.length, 0);
+  const cardsDone = lessons
+    .flatMap(l => l.cards)
+    .filter(c => progress[c.id] === 'read' || progress[c.id] === 'deleted').length;
   const visible = (done: boolean) => filter === 'all' || (filter === 'completed') === done;
+
+  // The first lesson with cards still to learn, so the learner can pick up where they stopped.
+  const nextLesson = lessons.find(l => progress[lessonKey(l.id)] !== 'done' && l.cards.some(c => !progress[c.id]));
+  const weekCards = revisionFor('week', learnLog, lessons, progress).cards.length;
 
   const resetEverything = async () => {
     await progressStore.clear(user.uid, Object.keys(progress).filter(id => progress[id] !== 'deleted')).catch(console.error);
     setConfirmReset(false);
   };
 
+  const tiles = [
+    { label: 'Books', done: doneBooks, total: books.length },
+    { label: 'Lessons', done: lessonsDone, total: lessons.length },
+    { label: 'Cards', done: cardsDone, total: totalCards },
+  ];
+
   return (
-    <div className="page">
+    <div className="page home">
       <header className="topbar">
-        <div>
-          <div className="eyebrow">French flashcards</div>
-          <h1>Your books</h1>
+        <div className="brand">
+          <img className="brand-logo" src="/icon-512.png" alt="" />
+          <div className="brand-text">
+            <div className="eyebrow">French Flashcards</div>
+            <h1>Your Books</h1>
+          </div>
         </div>
-        <div className="user">
-          {user.photo ? <img src={user.photo} alt="" /> : <span className="avatar">{user.name[0]}</span>}
-          <span className="user-name">{user.name}</span>
-          {user.cloud && <button className="btn ghost small" onClick={() => onLogout()}>Sign Out</button>}
-        </div>
+        <ProfileMenu
+          user={user}
+          onLogout={onLogout}
+          onTest={onPickTest}
+          onRevise={period => setRevising(period)}
+        />
       </header>
 
       {!user.cloud && <div className="banner">Saving on this device only. Set up Firebase to save to your account.</div>}
 
-      <div className="hero-row">
-        <div className="stat"><span>{books.length}</span>books</div>
-        <div className="stat"><span>{doneBooks}/{books.length}</span>books completed</div>
-        <div className="stat"><span>{lessons.length}</span>lessons</div>
-        <div className="stat"><span>{lessonsDone}/{lessons.length}</span>lessons completed</div>
-        <div className="stat"><span>{totalCards}</span>cards</div>
-        <div className="stat"><span>{cardsDone}/{totalCards}</span>cards completed</div>
-        <button className="btn accent" onClick={() => onTest(null)}>📝 Test All</button>
-      </div>
+      {/* Overview: how far along you are, and the one main action. */}
+      <section className="home-overview">
+        {tiles.map(t => (
+          <div key={t.label} className="home-tile">
+            <span className="home-tile-label">{t.label}</span>
+            <span className="home-tile-value">
+              {t.done}<span className="home-tile-total"> / {t.total}</span>
+            </span>
+            <span className="home-tile-sub">{t.label === 'Books' ? 'completed' : t.label === 'Lessons' ? 'completed' : 'learned'}</span>
+            <div className="home-tile-bar"><div style={{ width: `${pct(t.done, t.total)}%` }} /></div>
+          </div>
+        ))}
+      </section>
 
-      <div className="toolbar">
+      {/* Encouragement: where to pick up, and what was learned this week. */}
+      <section className="home-continue">
+        {nextLesson ? (
+          <>
+            <div className="home-continue-text">
+              <span className="eyebrow">Continue learning</span>
+              <h2>{nextLesson.label}</h2>
+              <p className="muted small">{nextLesson.subtitle} · {nextLesson.cards.length} cards</p>
+            </div>
+            <button className="btn primary" onClick={() => onOpenLesson(nextLesson.id)}>Study Now →</button>
+          </>
+        ) : (
+          <div className="home-continue-text">
+            <span className="eyebrow">All caught up</span>
+            <h2>Every lesson is complete</h2>
+          </div>
+        )}
+        <p className="home-encourage">
+          {weekCards > 0
+            ? `🌱 You learned ${weekCards} ${weekCards === 1 ? 'card' : 'cards'} this week. Keep going!`
+            : '🌱 Learn a few cards today and your week starts moving.'}
+        </p>
+      </section>
+
+      {/* Book shelf: filter on the left, add a book on the right. */}
+      <div className="home-shelf-bar">
         <div className="segmented">
           {FILTERS.map(f => (
             <button key={f.id} className={filter === f.id ? 'on' : ''} onClick={() => setFilter(f.id)}>
@@ -86,20 +137,9 @@ export function Home({ user, lessons, onOpenBook, onTest, onLogout }: Props) {
             </button>
           ))}
         </div>
-        {confirmReset ? (
-          <div className="confirm">
-            <span>Erase all progress?</span>
-            <button className="btn danger small" onClick={resetEverything}>Yes, Reset</button>
-            <button className="btn ghost small" onClick={() => setConfirmReset(false)}>Cancel</button>
-          </div>
-        ) : (
-          <button className="btn ghost small" onClick={() => setConfirmReset(true)}>⟲ Reset Everything</button>
-        )}
-        <button className="btn accent small" onClick={() => setRevising('day')}>🧠 Today's Revision</button>
-        <button className="btn accent small" onClick={() => setRevising('week')}>🧠 This Week's Revision</button>
-        <button className="btn accent small" onClick={() => setRevising('month')}>🧠 This Month's Revision</button>
         <button className="btn ghost small" onClick={() => setUploading(true)}>＋ Upload PDF Book</button>
       </div>
+
       {notice && <div className="banner">{notice}</div>}
 
       <div className="shelf">
@@ -110,8 +150,8 @@ export function Home({ user, lessons, onOpenBook, onTest, onLogout }: Props) {
             const cards = bl.flatMap(l => l.cards);
             const read = cards.filter(c => progress[c.id] === 'read').length;
             const deleted = cards.filter(c => progress[c.id] === 'deleted').length;
-            const lessonsDone = bl.filter(l => progress[lessonKey(l.id)] === 'done').length;
-            const pct = cards.length ? Math.round(((read + deleted) / cards.length) * 100) : 0;
+            const lessonsDoneInBook = bl.filter(l => progress[lessonKey(l.id)] === 'done').length;
+            const bookPct = pct(read + deleted, cards.length);
             const done = progress[bookKey(book)] === 'done';
             return (
               <article
@@ -129,15 +169,12 @@ export function Home({ user, lessons, onOpenBook, onTest, onLogout }: Props) {
                     {done && <span className="badge-done">✓ Done</span>}
                   </div>
                   <h2 className="cover-title">{book}</h2>
-                  <p className="cover-sub">
-                    {bl.length} lessons · {cards.length} cards
+                  <p className="cover-sub">{bl.length} lessons · {cards.length} cards</p>
+                  <div className="bar"><div style={{ width: `${bookPct}%` }} /></div>
+                  <p className="cover-stats">
+                    {lessonsDoneInBook} of {bl.length} lessons completed · {read} read
+                    {deleted > 0 && ` · ${deleted} deleted`}
                   </p>
-                  <div className="bar"><div style={{ width: `${pct}%` }} /></div>
-                  <div className="chips">
-                    <span className="chip">{lessonsDone}/{bl.length} lessons done</span>
-                    <span className="chip read">{read} read</span>
-                    {deleted > 0 && <span className="chip gray">{deleted} deleted</span>}
-                  </div>
                   <div className="cover-actions">
                     <span className="btn primary cover-open">Open Book →</span>
                   </div>
@@ -147,9 +184,23 @@ export function Home({ user, lessons, onOpenBook, onTest, onLogout }: Props) {
           })}
       </div>
 
-      <footer className="site-foot">
-        <span>French Study Buddy · {totalCards} cards · {lessons.length} lessons</span>
-        <span className="muted">Tap a book to open it · Tap a lesson to study it</span>
+      {books.every(b => !visible(progress[bookKey(b)] === 'done')) && (
+        <div className="empty">
+          {filter === 'completed' ? 'No completed books yet. Finish a book and it will appear here.' : 'Every book is done. 🎉'}
+        </div>
+      )}
+
+      <footer className="home-foot">
+        {confirmReset ? (
+          <div className="confirm">
+            <span>Erase all progress?</span>
+            <button className="btn danger small" onClick={resetEverything}>Yes, Reset</button>
+            <button className="btn ghost small" onClick={() => setConfirmReset(false)}>Cancel</button>
+          </div>
+        ) : (
+          <button className="link-btn" onClick={() => setConfirmReset(true)}>Reset Everything</button>
+        )}
+        <span className="muted small">Tap a book to open it</span>
       </footer>
 
       {revising && (() => {
@@ -169,14 +220,8 @@ export function Home({ user, lessons, onOpenBook, onTest, onLogout }: Props) {
         <UploadBook
           uid={user.uid}
           onClose={() => setUploading(false)}
-          onDone={title => { setUploading(false); setNotice(`"${title}" is ready. Its lessons are in the list below.`); }}
+          onDone={title => { setUploading(false); setNotice(`"${title}" is ready. Its lessons are on the shelf.`); }}
         />
-      )}
-
-      {books.every(b => !visible(progress[bookKey(b)] === 'done')) && (
-        <div className="empty">
-          {filter === 'completed' ? 'No completed books yet. Mark a book done and it will appear here.' : 'Every book is done. 🎉'}
-        </div>
       )}
     </div>
   );

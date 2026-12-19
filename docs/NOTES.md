@@ -19,7 +19,7 @@ These are the rules the app follows, so that every book (built-in or uploaded) i
 - **Card controls:** swipe or arrow keys. Left = undo last read card, Right or Enter = read, Up or Space = play the French word, Down = play slowly, Delete = delete for good. Undo and Undo delete are in the lesson header.
 - **Ask AI:** type or speak a question about the card. The answer appears under the card. Esc or ✕ closes it.
 - **Add word:** in a lesson, type a French word or phrase, Gemini writes the full card, you check it and save.
-- **Extra lesson:** "Extra · Monsieur, madame, mademoiselle" in ALF-1, placed after Lesson 10. Its words also appear in the original lessons.
+- **Extra lesson:** "Forms of Address · Monsieur, madame, mademoiselle" in ALF-1, placed after Lesson 10. Its words also appear in the original lessons.
 - **Duplicate removal:** repeats inside a lesson are hidden at load time (the data file is not edited, to keep progress).
 - **Upload PDF book:** Home → "＋ Upload PDF book". The PDF is read in the browser, split into small parts, each part goes to Gemini, and the results are joined into lessons and cards with the same rules above. Stored per Google account in Firestore, or in the browser when Firebase is off.
 

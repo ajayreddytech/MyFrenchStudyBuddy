@@ -4,7 +4,8 @@ import { SignIn } from './components/SignIn';
 import { Home } from './components/Home';
 import { BookView } from './components/BookView';
 import { LessonView } from './components/LessonView';
-import { TestPanel } from './components/TestPanel';
+import { TestPanel, type Skill } from './components/TestPanel';
+import { TestPicker } from './components/TestPicker';
 import { lessons as builtInLessons, toLessons, type Lesson } from './data';
 import { useUploadedBooks } from './books';
 
@@ -12,25 +13,38 @@ type View =
   | { kind: 'home' }
   | { kind: 'book'; book: string }
   | { kind: 'lesson'; lessonId: string }
-  | { kind: 'test'; scope: TestScope; back: View };
+  | { kind: 'test'; scope: TestScope; back: View } // closing a test returns to the picker
+  | { kind: 'pick'; back: View };
 
 // What a test covers: one lesson, a whole book, or every book.
-type TestScope = { type: 'lesson'; lessonId: string } | { type: 'book'; book: string } | { type: 'all' };
+type TestScope =
+  | { type: 'lesson'; lessonId: string }
+  | { type: 'book'; book: string }
+  | { type: 'lessons'; ids: string[] }
+  | { type: 'all' };
 
 function scopeCards(all: Lesson[], scope: TestScope) {
   if (scope.type === 'lesson') return all.find(l => l.id === scope.lessonId)?.cards ?? [];
   if (scope.type === 'book') return all.filter(l => l.book === scope.book).flatMap(l => l.cards);
+  if (scope.type === 'lessons') return all.filter(l => scope.ids.includes(l.id)).flatMap(l => l.cards);
   return all.flatMap(l => l.cards);
 }
 function scopeTitle(all: Lesson[], scope: TestScope) {
   if (scope.type === 'lesson') return all.find(l => l.id === scope.lessonId)?.label ?? 'Lesson';
   if (scope.type === 'book') return scope.book;
+  if (scope.type === 'lessons') {
+    const n = scope.ids.length;
+    return n === 1 ? all.find(l => l.id === scope.ids[0])?.label ?? 'Test' : `${n} lessons`;
+  }
   return 'All books';
 }
 
 export default function App() {
   const { user, loading, logout } = useAuth();
   const [view, setView] = useState<View>({ kind: 'home' });
+  // Test choices live here, so closing a test brings them back.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [testSkills, setTestSkills] = useState<Skill[]>([]);
   const uploaded = useUploadedBooks(user?.uid ?? '');
   // The built-in book first, then every uploaded PDF book, all in one list.
   const allLessons = useMemo(
@@ -42,7 +56,9 @@ export default function App() {
   if (!user) return <SignIn />;
 
   // The test panel is an overlay on whichever screen opened it.
-  const base: View = view.kind === 'test' ? view.back : view;
+  // The screen under any overlay: follow the back links past test and picker.
+  const baseOf = (v: View): View => (v.kind === 'test' || v.kind === 'pick' ? baseOf(v.back) : v);
+  const base = baseOf(view);
   let screen;
 
   if (base.kind === 'lesson') {
@@ -76,7 +92,8 @@ export default function App() {
         user={user}
         lessons={allLessons}
         onOpenBook={book => setView({ kind: 'book', book })}
-        onTest={() => setView({ kind: 'test', scope: { type: 'all' }, back: { kind: 'home' } })}
+        onOpenLesson={id => setView({ kind: 'lesson', lessonId: id })}
+        onPickTest={() => setView({ kind: 'pick', back: { kind: 'home' } })}
         onLogout={logout}
       />
     );
@@ -85,10 +102,21 @@ export default function App() {
   return (
     <>
       {screen}
+      {view.kind === 'pick' && (
+        <TestPicker
+          lessons={allLessons}
+          picked={picked}
+          setPicked={setPicked}
+          onStart={ids => setView({ kind: 'test', scope: { type: 'lessons', ids }, back: { kind: 'pick', back: { kind: 'home' } } })}
+          onClose={() => setView(view.back)}
+        />
+      )}
       {view.kind === 'test' && (
         <TestPanel
           title={scopeTitle(allLessons, view.scope)}
           cards={scopeCards(allLessons, view.scope)}
+          skills={testSkills}
+          onSkillsChange={setTestSkills}
           onClose={() => setView(view.back)}
         />
       )}

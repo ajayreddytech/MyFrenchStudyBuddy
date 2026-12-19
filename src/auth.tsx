@@ -6,6 +6,7 @@ export interface AppUser {
   uid: string;
   name: string;
   photo: string | null;
+  email: string | null;
   cloud: boolean; // true = saved to Firestore under a Google account
 }
 
@@ -18,7 +19,7 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 
-const LOCAL_USER: AppUser = { uid: 'local', name: 'This device', photo: null, cloud: false };
+const LOCAL_USER: AppUser = { uid: 'local', name: 'This device', photo: null, email: null, cloud: false };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(firebaseEnabled ? null : LOCAL_USER);
@@ -27,7 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!auth) return;
     return onAuthStateChanged(auth, u => {
-      setUser(u ? { uid: u.uid, name: u.displayName ?? u.email ?? 'Learner', photo: u.photoURL, cloud: true } : null);
+      setUser(u ? { uid: u.uid, name: u.displayName ?? u.email ?? 'Learner', photo: u.photoURL, email: u.email, cloud: true } : null);
       setLoading(false);
     });
   }, []);
