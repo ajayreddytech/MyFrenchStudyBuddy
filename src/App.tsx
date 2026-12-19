@@ -7,7 +7,7 @@ import { BookView } from './components/BookView';
 import { LessonView } from './components/LessonView';
 import { TestPanel, type Skill } from './components/TestPanel';
 import { TestPicker } from './components/TestPicker';
-import { lessons as builtInLessons, toLessons, type Lesson } from './data';
+import { lessons as builtInLessons, rulesLessons, a1Lessons, toLessons, type Lesson } from './data';
 import { useUploadedBooks } from './books';
 
 type View =
@@ -50,7 +50,7 @@ export default function App() {
   const progress = useProgress(user?.uid ?? '');
   // The built-in book first, then every uploaded PDF book, all in one list.
   const allLessons = useMemo(
-    () => [...builtInLessons, ...toLessons(uploaded.flatMap(b => b.lessons))],
+    () => [...builtInLessons, ...rulesLessons, ...a1Lessons, ...toLessons(uploaded.flatMap(b => b.lessons))],
     [uploaded],
   );
   // Deleted cards are gone for good, so tests and test counts leave them out.

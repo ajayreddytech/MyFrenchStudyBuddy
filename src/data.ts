@@ -1,4 +1,6 @@
 import raw from './data/alf1.json';
+import rulesRaw from './data/rules.json';
+import a1Raw from './data/a1-first-half.json';
 
 export interface Card {
   id: string;
@@ -8,6 +10,7 @@ export interface Card {
   easy: string;
   ipa: string;
   memo?: string; // A short memory sentence that shows how the word is used. Shown small at the bottom of the card.
+  emoji?: string; // A picture for the word: one emoji, or an image URL. Shown beside the word on the card.
   lessonId: string;
   lessonLabel: string;
 }
@@ -57,5 +60,11 @@ export function toLessons(rawLessons: RawLesson[]): Lesson[] {
 
 // The built-in book (ALF-1).
 export const lessons: Lesson[] = toLessons(raw.lessons as RawLesson[]);
+
+// The built-in Rules book: rule cards (pronunciation and grammar rules), kept apart from the vocabulary books.
+export const rulesLessons: Lesson[] = toLessons((rulesRaw as { lessons: RawLesson[] }).lessons);
+
+// The A1 First Half book, from the TEF workbook: one lesson per sheet, with Alphabet and Numbers as their own lessons.
+export const a1Lessons: Lesson[] = toLessons((a1Raw as { lessons: RawLesson[] }).lessons);
 
 export const lessonById = (id: string) => lessons.find(l => l.id === id);

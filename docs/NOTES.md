@@ -48,3 +48,7 @@ These are the rules the app follows, so that every book (built-in or uploaded) i
 - Long PDFs take many requests. If a part times out on the server, make the parts smaller (see `MAX_CHUNK_CHARS` and `MAX_PAGES_PER_CHUNK` in `src/pdfBook.ts`).
 - Uploaded PDF books must also be put in learning order (simplest and most useful first, related words together, words that depend on earlier ones after them). The book prompt in `api/ask.ts` asks for this, but check the order of each new upload when it arrives. Built-in book order was reviewed by hand; the 1,459 cards are in order in `src/data/alf1.json`.
 - New memory sentences (`memo`) are not made for uploaded PDF cards or added words yet. Run `scripts/make-memos.mjs` for the built-in book; the create and book tasks in `api/ask.ts` need the same change.
+- Alphabet cards moved out of Lesson 2 into their own "Alphabet" lesson (57 cards).
+- Number cards from all lessons moved into their own "Numbers" lesson (107 cards). Sentences that contain a number stay in their lesson.
+- Each card can show a picture beside the word: an emoji or an image URL in the card's `emoji` field (scripts/make-images.mjs fills them in, with Gemini).
+- A1 First Half book (from the TEF workbook): 633 cards kept; 245 duplicates of ALF-1 or repeated in a lesson were removed. Weekdays and Months were fully duplicates and are gone. Process: ADDING_A_BOOK.md.

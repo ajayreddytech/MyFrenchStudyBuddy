@@ -1,6 +1,9 @@
 import { useRef, useState } from 'react';
 import { importPdfBook, toRawLessons } from '../pdfBook';
 import { newBookId, saveUploadedBook } from '../books';
+import { importWorkbook } from '../workbook';
+
+const isWorkbook = (f: File) => /\.(xlsx|xlsm)$/i.test(f.name);
 
 interface Props {
   uid: string;
@@ -20,7 +23,7 @@ export function UploadBook({ uid, onClose, onDone }: Props) {
   const pick = (f: File | null) => {
     setFile(f);
     setError('');
-    if (f && !title.trim()) setTitle(f.name.replace(/\.pdf$/i, ''));
+    if (f && !title.trim()) setTitle(f.name.replace(/\.(pdf|xlsx|xlsm)$/i, ''));
   };
 
   const start = async () => {
@@ -32,10 +35,17 @@ export function UploadBook({ uid, onClose, onDone }: Props) {
     setProgress({ done: 0, total: 1 });
     try {
       const bookTitle = title.trim();
-      const lessons = await importPdfBook(file, bookTitle, (done, total) => setProgress({ done, total }), controller.signal);
-      if (lessons.length === 0) throw new Error('No French words were found in this PDF.');
       const bookId = newBookId();
-      await saveUploadedBook(uid, { id: bookId, title: bookTitle, lessons: toRawLessons(bookId, bookTitle, lessons) });
+      if (isWorkbook(file)) {
+        // A workbook already holds its words: each sheet becomes a lesson, with no Gemini step.
+        const lessons = importWorkbook(await file.arrayBuffer(), bookTitle, bookId);
+        if (lessons.length === 0) throw new Error('No French words were found in this workbook.');
+        await saveUploadedBook(uid, { id: bookId, title: bookTitle, lessons });
+      } else {
+        const lessons = await importPdfBook(file, bookTitle, (done, total) => setProgress({ done, total }), controller.signal);
+        if (lessons.length === 0) throw new Error('No French words were found in this PDF.');
+        await saveUploadedBook(uid, { id: bookId, title: bookTitle, lessons: toRawLessons(bookId, bookTitle, lessons) });
+      }
       onDone(bookTitle);
     } catch (err) {
       if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'Something went wrong.');
@@ -50,11 +60,11 @@ export function UploadBook({ uid, onClose, onDone }: Props) {
 
   return (
     <div className="modal-backdrop" onClick={busy ? undefined : onClose}>
-      <div className="modal add-word" role="dialog" aria-label="Upload a PDF book" onClick={e => e.stopPropagation()}>
-        <h2>Upload a PDF book</h2>
-        <p className="muted small">The pages are read and turned into lessons and cards. This can take a few minutes for a long book.</p>
+      <div className="modal add-word" role="dialog" aria-label="Upload a book" onClick={e => e.stopPropagation()}>
+        <h2>Upload a book</h2>
+        <p className="muted small">A PDF is read page by page and turned into lessons and cards, which can take a few minutes. An Excel workbook (.xlsx or .xlsm) is read directly: each sheet becomes a lesson.</p>
 
-        <input type="file" accept="application/pdf,.pdf" onChange={e => pick(e.target.files?.[0] ?? null)} disabled={busy} />
+        <input type="file" accept="application/pdf,.pdf,.xlsx,.xlsm" onChange={e => pick(e.target.files?.[0] ?? null)} disabled={busy} />
 
         <label className="upload-label">Book title
           <input

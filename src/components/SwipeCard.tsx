@@ -74,18 +74,28 @@ export function SwipeCard({ card, isTop, depth, exit, onSwipe, onDelete }: Props
   return (
     <div className="swipe-card" style={style} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { start.current = null; setDx(0); }}>
       <div className="flash" style={{ boxShadow: tint ? `inset 0 0 0 999px rgba(34,197,94,${tint})` : undefined }}>
-        <div className="flash-top">
-          <div className="fr">{card.fr}</div>
-          <div className="en">{card.en}</div>
-        </div>
+        <div className="card-head">
+          <div className="card-words">
+            <div className="flash-top">
+              <div className="fr">{card.fr}</div>
+              <div className="en">{card.en}</div>
+            </div>
 
-        <div className="sound-row">
-          <button className="sound" aria-label="Play" onPointerDown={e => e.stopPropagation()} onClick={() => playFrench(card.fr, false)}>
-            🔊 <span>Listen</span>
-          </button>
-          <button className="sound slow" aria-label="Play slowly" onPointerDown={e => e.stopPropagation()} onClick={() => playFrench(card.fr, true)}>
-            🐢 <span>Slow</span>
-          </button>
+            <div className="sound-row">
+              <button className="sound" aria-label="Play" onPointerDown={e => e.stopPropagation()} onClick={() => playFrench(card.fr, false)}>
+                🔊 <span>Listen</span>
+              </button>
+              <button className="sound slow" aria-label="Play slowly" onPointerDown={e => e.stopPropagation()} onClick={() => playFrench(card.fr, true)}>
+                🐢 <span>Slow</span>
+              </button>
+            </div>
+          </div>
+
+          {card.emoji && (
+            <div className="card-art" aria-hidden="true">
+              {/^(https?:|\/)/.test(card.emoji) ? <img src={card.emoji} alt="" /> : card.emoji}
+            </div>
+          )}
         </div>
 
         <dl className="details">
