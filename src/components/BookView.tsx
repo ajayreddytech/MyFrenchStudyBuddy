@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import type { Lesson } from '../data';
 import { bookKey, lessonKey, progressStore } from '../progress';
 import { useProgress } from '../useProgress';
@@ -15,7 +15,7 @@ interface Props {
 
 type Tab = 'learning' | 'completed';
 
-// The book as a list of lessons. A lesson unlocks when every lesson before it is done.
+// One lesson at a time. A lesson unlocks only when every lesson before it in this book is done.
 // A lesson marks itself done once all its cards are handled. Tests live under Test and in the Completed tab.
 export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: Props) {
   const progress = useProgress(uid);
@@ -31,16 +31,62 @@ export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: 
   const completed = bookLessons.filter(l => progress[lessonKey(l.id)] === 'done');
   const doneCount = completed.length;
 
-  // Index of the lesson to study now: the first one not yet done. -1 when every lesson is done.
-  const currentIndex = bookLessons.findIndex(l => progress[lessonKey(l.id)] !== 'done');
-  const current = currentIndex >= 0 ? bookLessons[currentIndex] : undefined;
-  const lockedAfter = currentIndex >= 0 && currentIndex < bookLessons.length - 1;
+  // The highest lesson the learner may open: the first one not yet done (or the last one, when all are done).
+  const firstOpen = bookLessons.findIndex(l => progress[lessonKey(l.id)] !== 'done');
+  const maxUnlocked = firstOpen === -1 ? Math.max(0, bookLessons.length - 1) : firstOpen;
+  const current = bookLessons[maxUnlocked];
+
+  // The lesson the learner has moved to with the arrows. It never goes past the unlocked lesson.
+  const [picked, setPicked] = useState<number | null>(null);
+  const index = Math.max(0, Math.min(picked ?? maxUnlocked, maxUnlocked));
+  const lesson: Lesson | undefined = bookLessons[index];
+
+  const go = (delta: number) => {
+    const next = Math.max(0, Math.min(index + delta, maxUnlocked));
+    if (next !== index) setPicked(next);
+  };
+
+  // ← / → move between unlocked lessons. Ignored while a dialog is open or the Completed tab is shown.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || tab !== 'learning' || document.querySelector('.modal-backdrop')) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  // Swipe left / right on the card to move. A swipe must not also count as a tap that opens the lesson.
+  const swipeStart = useRef<number | null>(null);
+  const swiped = useRef(false);
+  const onPointerDown = (e: PointerEvent) => {
+    swiped.current = false;
+    if ((e.target as HTMLElement).closest('button, .stop-click')) { swipeStart.current = null; return; }
+    swipeStart.current = e.clientX;
+  };
+  const onPointerUp = (e: PointerEvent) => {
+    if (swipeStart.current === null) return;
+    const dx = e.clientX - swipeStart.current;
+    swipeStart.current = null;
+    if (Math.abs(dx) > 10) swiped.current = true;
+    if (dx < -50) go(1);
+    if (dx > 50) go(-1);
+  };
+  const stop = (e: MouseEvent) => e.stopPropagation();
+  const open = (id: string) => () => {
+    if (swiped.current) { swiped.current = false; return; }
+    onOpenLesson(id);
+  };
 
   const setBookDone = (done: boolean) => {
     if (done) celebrate('book');
     return progressStore.set(uid, bookKey(book), done ? 'done' : null).catch(console.error);
   };
   const reopenLesson = (id: string) => progressStore.set(uid, lessonKey(id), null).catch(console.error);
+
+  const nextLocked = index === maxUnlocked && maxUnlocked < bookLessons.length - 1;
+  const nextLessonLabel = bookLessons[maxUnlocked + 1]?.label;
 
   return (
     <div className="page book-page">
@@ -111,41 +157,65 @@ export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: 
         </button>
       </div>
 
-      {tab === 'learning' && (
-        <>
-          <ol className="bk-list">
-            {bookLessons.map((l, i) => {
-              const status = progress[lessonKey(l.id)] === 'done' ? 'done' : i === currentIndex ? 'current' : 'locked';
-              const read = l.cards.filter(c => progress[c.id] === 'read').length;
-              const deleted = l.cards.filter(c => progress[c.id] === 'deleted').length;
-              const left = l.cards.length - read - deleted;
-              const lessonPct = l.cards.length ? Math.round(((read + deleted) / l.cards.length) * 100) : 0;
-              const side = status === 'done' ? 'Done' : status === 'locked' ? `${l.cards.length} cards` : `${left} left`;
-              return (
-                <li key={l.id}>
-                  <button
-                    className={`bk-lesson ${status}`}
-                    disabled={status === 'locked'}
-                    onClick={() => onOpenLesson(l.id)}
-                    aria-label={`${l.label}, ${side}`}
-                  >
-                    <span className="bk-num">{status === 'done' ? '✓' : status === 'locked' ? '🔒' : i + 1}</span>
-                    <span className="bk-body">
-                      <strong>{l.label}</strong>
-                      <span className="bk-sub">{l.subtitle}</span>
-                      <span className="bk-mini"><span style={{ width: `${lessonPct}%` }} /></span>
-                    </span>
-                    <span className="bk-side">{side}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-          {lockedAfter && (
-            <p className="bk-foot">🔒 Finish this lesson to unlock the next one.</p>
-          )}
-          {bookLessons.length === 0 && <div className="empty">No lessons in this book.</div>}
-        </>
+      {tab === 'learning' && lesson && (() => {
+        const l = lesson;
+        const read = l.cards.filter(c => progress[c.id] === 'read').length;
+        const deleted = l.cards.filter(c => progress[c.id] === 'deleted').length;
+        const left = l.cards.length - read - deleted;
+        const lessonPct = l.cards.length ? Math.round(((read + deleted) / l.cards.length) * 100) : 0;
+        const done = progress[lessonKey(l.id)] === 'done';
+        const label = done ? 'Review' : read + deleted > 0 ? 'Continue' : 'Study';
+        return (
+          <div className="lesson-stage">
+            <article
+              key={l.id}
+              className={`lesson-card lesson-single${done ? ' is-done' : ''}`}
+              role="button"
+              tabIndex={0}
+              onClick={open(l.id)}
+              onKeyDown={e => { if (e.key === 'Enter') onOpenLesson(l.id); }}
+              onPointerDown={onPointerDown}
+              onPointerUp={onPointerUp}
+              onPointerCancel={() => { swipeStart.current = null; }}
+            >
+              <div className="lesson-head">
+                <div className="lesson-name">
+                  <h3>{l.label}</h3>
+                  {done && <span className="badge-done">✓ Completed</span>}
+                </div>
+                <p className="muted">{l.subtitle}</p>
+              </div>
+              <div className="bar"><div style={{ width: `${lessonPct}%` }} /></div>
+              <div className="chips">
+                <span className="chip">{left} left</span>
+                <span className="chip read">{read} read</span>
+                {deleted > 0 && <span className="chip gray">{deleted} deleted</span>}
+              </div>
+              <div className="lesson-actions" onClick={stop}>
+                <button className="btn primary" onClick={() => onOpenLesson(l.id)}>{label}</button>
+              </div>
+            </article>
+
+            <div className="stage-nav">
+              <button className="nav-btn" onClick={() => go(-1)} disabled={index === 0} aria-label="Previous lesson">‹</button>
+              <span className="stage-count">
+                Lesson {index + 1} of {bookLessons.length}
+                <span className="muted"> · unlocked {maxUnlocked + 1}</span>
+              </span>
+              <button className="nav-btn" onClick={() => go(1)} disabled={index >= maxUnlocked} aria-label="Next lesson">›</button>
+            </div>
+            <p className="stage-hint">
+              {nextLocked
+                ? `🔒 Finish this lesson to unlock ${nextLessonLabel}`
+                : '← → or swipe to move between unlocked lessons'}
+            </p>
+          </div>
+        );
+      })()}
+
+      {tab === 'learning' && bookLessons.length === 0 && <div className="empty">No lessons in this book.</div>}
+      {tab === 'learning' && bookLessons.length > 0 && !lesson && (
+        <div className="empty">Every lesson is complete. Open the Completed tab to test yourself.</div>
       )}
 
       {tab === 'completed' && (
