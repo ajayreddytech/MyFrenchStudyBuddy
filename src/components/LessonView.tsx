@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { uniqueCards, type Lesson } from '../data';
 import { lessonKey, progressStore } from '../progress';
 import { useProgress } from '../useProgress';
@@ -23,6 +24,7 @@ export function LessonView({ lesson, uid, onBack }: Props) {
   const cards = uniqueCards([...lesson.cards, ...custom.map(c => ({ ...c, lessonLabel: lesson.label }))]);
   const [adding, setAdding] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [showDeleted, setShowDeleted] = useState(false);
   const [exiting, setExiting] = useState<{ id: string; kind: Exit } | null>(null);
   // Cards marked read in this session, most recent last. ← brings the latest one back.
   const [history, setHistory] = useState<string[]>([]);
@@ -42,7 +44,9 @@ export function LessonView({ lesson, uid, onBack }: Props) {
   // ← / swipe left: bring back the most recent card read in this session.
   const decide = (kind: Exit | 'undo') => {
     if (kind === 'undo') {
-      const last = history[history.length - 1];
+      // After a reload the session list is empty, so fall back to the last card saved as read in this lesson.
+      const savedRead = cards.filter(c => progress[c.id] === 'read');
+      const last = history.length ? history[history.length - 1] : savedRead[savedRead.length - 1]?.id;
       if (!last || exiting) return;
       setHistory(h => h.slice(0, -1));
       setFront(last);
@@ -78,7 +82,8 @@ export function LessonView({ lesson, uid, onBack }: Props) {
   // Keyboard: ← undo, → or Enter mark read, ↑ listen, ↓ slow. Keys typed in the Ask box are left alone.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || adding) return;
+      if (e.key === 'Escape' && showDeleted) { setShowDeleted(false); return; }
+      if (e.repeat || adding || showDeleted) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest?.('.ask, input, textarea, [contenteditable="true"]')) return;
       if (e.key === 'ArrowLeft') {
@@ -132,6 +137,13 @@ export function LessonView({ lesson, uid, onBack }: Props) {
 
   const pct = cards.length ? Math.round(((read.length + deleted.length) / cards.length) * 100) : 0;
 
+  // Brings deleted cards back into the lesson (and so back into tests). A finished lesson reopens too.
+  const restoreCards = (ids: string[]) => {
+    if (!ids.length) return;
+    const clearing = lessonDone ? [...ids, lessonKey(lesson.id)] : ids;
+    progressStore.clear(uid, clearing).catch(console.error);
+  };
+
   return (
     <div className="lesson-page">
       <header className="lv-header">
@@ -167,11 +179,15 @@ export function LessonView({ lesson, uid, onBack }: Props) {
           <div className="lv-stats">
             <span className="chip">{remaining.length} left</span>
             <span className="chip read">{read.length} read</span>
-            {deleted.length > 0 && <span className="chip gray">{deleted.length} deleted</span>}
+            {deleted.length > 0 && (
+              <button className="chip gray chip-btn" onClick={() => setShowDeleted(o => !o)} aria-expanded={showDeleted}>
+                {deleted.length} deleted {showDeleted ? '▴' : '▾'}
+              </button>
+            )}
           </div>
         </div>
         <div className="lv-tools">
-          <button className="btn ghost small" onClick={() => decide('undo')} disabled={history.length === 0} aria-label="Undo: bring back last read card (left arrow)">←<span className="lv-long"> Undo</span></button>
+          <button className="btn ghost small" onClick={() => decide('undo')} disabled={history.length === 0 && read.length === 0} aria-label="Undo: bring back last read card (left arrow)">←<span className="lv-long"> Undo</span></button>
           {lastDeleted && (
             <button className="btn ghost small undo-delete-btn" onClick={undoDelete} aria-label="Undo delete: bring back the card you just deleted">↶<span className="lv-long"> Undo Delete</span></button>
           )}
@@ -185,6 +201,33 @@ export function LessonView({ lesson, uid, onBack }: Props) {
           />
         </div>
       </div>
+
+      {showDeleted && createPortal(
+        <div className="modal-backdrop" onClick={() => setShowDeleted(false)}>
+          <section className="modal deleted-modal" role="dialog" aria-modal="true" aria-label="Deleted cards in this lesson" onClick={e => e.stopPropagation()}>
+            <div className="deleted-head">
+              <h2>Deleted cards · {deleted.length}</h2>
+              <button className="btn ghost small" onClick={() => setShowDeleted(false)} aria-label="Close deleted cards">✕</button>
+            </div>
+            {deleted.length === 0 ? (
+              <p className="muted">No deleted cards in this lesson.</p>
+            ) : (
+              <>
+                <ul className="deleted-list">
+                  {deleted.map(c => (
+                    <li key={c.id}>
+                      <span><b>{c.fr}</b> <span className="muted">— {c.en}</span></span>
+                      <button className="btn ghost small" onClick={() => restoreCards([c.id])}>↺ Restore</button>
+                    </li>
+                  ))}
+                </ul>
+                <button className="btn primary" onClick={() => restoreCards(deleted.map(c => c.id))}>↺ Restore all {deleted.length}</button>
+              </>
+            )}
+          </section>
+        </div>,
+        document.body,
+      )}
 
       {remaining.length === 0 ? (
         <div className="done">
@@ -216,7 +259,7 @@ export function LessonView({ lesson, uid, onBack }: Props) {
 
           {/* Phone only: the card actions, big and labelled, under the thumb. */}
           <nav className="lv-dock" aria-label="Card actions">
-            <button className="lv-dock-btn" onClick={() => decide('undo')} disabled={history.length === 0}><span>↶</span>Undo</button>
+            <button className="lv-dock-btn" onClick={() => decide('undo')} disabled={history.length === 0 && read.length === 0}><span>↶</span>Undo</button>
             <button className="lv-dock-btn danger" onClick={() => decide('delete')}><span>🗑</span>Delete</button>
             <button className="lv-dock-btn primary" onClick={() => decide('right')}><span>✓</span>Got It</button>
           </nav>

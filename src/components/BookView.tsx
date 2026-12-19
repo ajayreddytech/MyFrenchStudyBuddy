@@ -14,7 +14,7 @@ interface Props {
   onTest: (lessonId: string | null) => void;
 }
 
-type Tab = 'learning' | 'completed';
+type Tab = 'learning' | 'completed' | 'overview';
 
 // One lesson at a time. A lesson unlocks only when every lesson before it in this book is done.
 // A lesson is marked done by itself once all its cards are handled. Tests are only in the Completed tab.
@@ -91,7 +91,10 @@ export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: 
       <header className="book-top">
         <div className="book-title-block">
           <span className="eyebrow">Book</span>
-          <h1>📘 {book}</h1>
+          <h1>
+            <button className="book-home-btn" onClick={onClose} aria-label="Go to Home" title="Go to Home">📘</button>
+            {' '}{book}
+          </h1>
           <p className="muted">
             {bookLessons.length} lessons · {doneCount} lessons completed · {cardCount} cards · {cardsDone} cards completed
           </p>
@@ -116,7 +119,48 @@ export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: 
           Completed Lessons
           <span className="count">{doneCount}</span>
         </button>
+        <button className={tab === 'overview' ? 'on' : ''} onClick={() => setTab('overview')}>
+          Overview
+          <span className="count">{bookLessons.length}</span>
+        </button>
       </div>
+
+      {tab === 'overview' && (
+        <div className="overview-list">
+          <p className="muted overview-summary">
+            {doneCount} completed · {maxUnlocked + 1 - doneCount > 0 ? maxUnlocked + 1 - doneCount : 0} unlocked and open · {bookLessons.length - maxUnlocked - 1 > 0 ? bookLessons.length - maxUnlocked - 1 : 0} locked
+          </p>
+          {bookLessons.map((l, i) => {
+            const locked = i > maxUnlocked;
+            const done = progress[lessonKey(l.id)] === 'done';
+            const read = l.cards.filter(c => progress[c.id] === 'read').length;
+            const deleted = l.cards.filter(c => progress[c.id] === 'deleted').length;
+            const left = l.cards.length - read - deleted;
+            const pct = l.cards.length ? Math.round(((read + deleted) / l.cards.length) * 100) : 0;
+            const status = done ? 'completed' : locked ? 'locked' : 'unlocked';
+            return (
+              <button
+                key={l.id}
+                className={`overview-row ${status}`}
+                disabled={locked}
+                onClick={() => onOpenLesson(l.id)}
+                aria-label={`${l.label}: ${status}`}
+              >
+                <span className="ov-num">{i + 1}</span>
+                <span className="ov-main">
+                  <b>{l.label}</b>
+                  <span className="muted">{l.subtitle} · {l.cards.length} cards</span>
+                  <span className="bar"><span style={{ width: `${pct}%` }} /></span>
+                </span>
+                <span className="ov-counts">{left} left · {read} read · {deleted} deleted</span>
+                <span className={`ov-status ${status}`}>
+                  {status === 'locked' ? '🔒 Locked' : status === 'completed' ? '✓ Completed' : '🔓 Unlocked'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {tab === 'learning' && lesson && (() => {
         const l = lesson;

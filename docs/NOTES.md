@@ -46,3 +46,5 @@ These are the rules the app follows, so that every book (built-in or uploaded) i
 - Uploaded books show on Home and in their book page. Deleting an uploaded book is not built yet.
 - Added words appear only in their lesson; the book and home counts do not include them yet.
 - Long PDFs take many requests. If a part times out on the server, make the parts smaller (see `MAX_CHUNK_CHARS` and `MAX_PAGES_PER_CHUNK` in `src/pdfBook.ts`).
+- Uploaded PDF books must also be put in learning order (simplest and most useful first, related words together, words that depend on earlier ones after them). The book prompt in `api/ask.ts` asks for this, but check the order of each new upload when it arrives. Built-in book order was reviewed by hand; the 1,459 cards are in order in `src/data/alf1.json`.
+- New memory sentences (`memo`) are not made for uploaded PDF cards or added words yet. Run `scripts/make-memos.mjs` for the built-in book; the create and book tasks in `api/ask.ts` need the same change.
