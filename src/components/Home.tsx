@@ -22,6 +22,8 @@ interface Props {
   onOpenLesson: (lessonId: string) => void;
   onPickTest: () => void;
   onLogout: () => Promise<void>;
+  showHidden: boolean; // Settings: show the books hidden from the shelf
+  onShowHidden: (on: boolean) => void;
 }
 
 type Filter = 'active' | 'completed' | 'all';
@@ -34,7 +36,7 @@ const FILTERS: { id: Filter; label: string }[] = [
 // Percentage, safe when the total is zero.
 const pct = (part: number, total: number) => (total ? Math.round((part / total) * 100) : 0);
 
-export function Home({ user, lessons, onOpenBook, onOpenLesson, onPickTest, onLogout }: Props) {
+export function Home({ user, lessons, onOpenBook, onOpenLesson, onPickTest, onLogout, showHidden, onShowHidden }: Props) {
   const progress = useProgress(user.uid);
   const learnLog = useLearnLog(user.uid);
   const [filter, setFilter] = useState<Filter>('active');
@@ -82,6 +84,8 @@ export function Home({ user, lessons, onOpenBook, onOpenLesson, onPickTest, onLo
           onLogout={onLogout}
           onTest={onPickTest}
           onRevise={period => setRevising(period)}
+          showHidden={showHidden}
+          onShowHidden={onShowHidden}
         />
       </header>
 

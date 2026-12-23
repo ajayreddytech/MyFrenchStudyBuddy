@@ -9,6 +9,7 @@ import { TestPanel, type Skill } from './components/TestPanel';
 import { TestPicker } from './components/TestPicker';
 import { lessons as builtInLessons, rulesLessons, a1Lessons, toLessons, type Lesson } from './data';
 import { useUploadedBooks } from './books';
+import { HIDDEN_BOOKS, useShowHidden } from './hiddenBooks';
 
 type View =
   | { kind: 'home' }
@@ -53,10 +54,16 @@ export default function App() {
     () => [...builtInLessons, ...rulesLessons, ...a1Lessons, ...toLessons(uploaded.flatMap(b => b.lessons))],
     [uploaded],
   );
+  // Hidden books leave the shelf, the counts and the tests until Settings turns them on.
+  const [showHidden, setShowHidden] = useShowHidden();
+  const shownLessons = useMemo(
+    () => (showHidden ? allLessons : allLessons.filter(l => !HIDDEN_BOOKS.includes(l.book))),
+    [allLessons, showHidden],
+  );
   // Deleted cards are gone for good, so tests and test counts leave them out.
   const testLessons = useMemo(
-    () => allLessons.map(l => ({ ...l, cards: l.cards.filter(c => progress[c.id] !== 'deleted') })),
-    [allLessons, progress],
+    () => shownLessons.map(l => ({ ...l, cards: l.cards.filter(c => progress[c.id] !== 'deleted') })),
+    [shownLessons, progress],
   );
 
   if (loading) return <div className="splash"><div className="spinner" /></div>;
@@ -97,11 +104,13 @@ export default function App() {
     screen = (
       <Home
         user={user}
-        lessons={allLessons}
+        lessons={shownLessons}
         onOpenBook={book => setView({ kind: 'book', book })}
         onOpenLesson={id => setView({ kind: 'lesson', lessonId: id })}
         onPickTest={() => setView({ kind: 'pick', back: { kind: 'home' } })}
         onLogout={logout}
+        showHidden={showHidden}
+        onShowHidden={setShowHidden}
       />
     );
   }

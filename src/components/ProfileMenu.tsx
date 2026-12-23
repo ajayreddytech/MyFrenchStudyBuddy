@@ -7,6 +7,8 @@ interface Props {
   onLogout: () => Promise<void>;
   onTest: () => void;
   onRevise: (period: Period) => void;
+  showHidden: boolean;
+  onShowHidden: (on: boolean) => void;
 }
 
 const REVISE: { period: Period; icon: string; label: string }[] = [
@@ -16,7 +18,7 @@ const REVISE: { period: Period; icon: string; label: string }[] = [
 ];
 
 // The menu in the top-right corner: who is signed in, Test, Revise, and Sign Out.
-export function ProfileMenu({ user, onLogout, onTest, onRevise }: Props) {
+export function ProfileMenu({ user, onLogout, onTest, onRevise, showHidden, onShowHidden }: Props) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -78,6 +80,16 @@ export function ProfileMenu({ user, onLogout, onTest, onRevise }: Props) {
               {r.icon} {r.label}
             </button>
           ))}
+
+          <div className="profile-group-label">Settings</div>
+          <button
+            className="profile-item"
+            role="menuitemcheckbox"
+            aria-checked={showHidden}
+            onClick={() => onShowHidden(!showHidden)}
+          >
+            {showHidden ? '☑' : '☐'} Show A1 First Half on Home
+          </button>
 
           {user.cloud && (
             <button className="profile-signout" role="menuitem" onClick={() => { setOpen(false); void onLogout(); }}>
