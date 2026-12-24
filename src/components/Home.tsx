@@ -59,8 +59,9 @@ export function Home({ user, lessons, onOpenBook, onOpenLesson, onPickTest, onLo
   const weekCards = revisionFor('week', learnLog, lessons, progress).cards.length;
 
   const resetEverything = async () => {
-    // Reset everything means everything: deleted cards and lesson/book marks are cleared too.
-    await progressStore.clear(user.uid, Object.keys(progress)).catch(console.error);
+    // Deleted cards stay deleted, like Reset lesson and Reset book. Everything else (read cards, lesson/book marks) is cleared.
+    const toClear = Object.keys(progress).filter(id => progress[id] !== 'deleted');
+    await progressStore.clear(user.uid, toClear).catch(console.error);
     setConfirmReset(false);
   };
 

@@ -66,6 +66,20 @@ Nothing may be silently dropped. "Missing words" is the most important check: do
 - Simplest and most useful first, as the source gives them. Keep related words together (`parler`, then the verbs next to it).
 - Do not reorder a lesson the user already accepted unless asked.
 
+## 7b. Adding a new card by hand (the user types a word, or asks for one)
+- Write the French exactly as it is spoken and written: every accent (é, è, ê, à, â, ç, ù, ô, î, ï, œ), the cedilla, apostrophes (l’, d’, qu’), capitals, punctuation (? ! , ’), and correct grammar. Do not drop an accent to make it easier to type. If the user types it plainly ("ca va"), write the correct form ("ça va").
+- Fill every field: `fr`, `en`, `when` (a short usage note in the same style as the lesson), `easy` (the pronunciation in simple English-style spelling, as the other cards do), `ipa` (IPA in slashes, as the other cards do). Check the neighbouring cards and copy their style.
+- Give it a stable, unique `id` (book prefix + lesson + a new number, like `a1-verbs-r150`). Never reuse an id.
+- Check the word is not already in the lesson, or in another book (step 5 rules).
+- Place it in learning order, not at the end by default:
+  - a beginner's first word goes near the start of the lesson (or the lesson start, if it is a basic word);
+  - a word that builds on earlier cards goes right after the card it builds on (`parler` before `je parle`);
+  - a word that needs a later card (for example a plural before its singular rule) goes just before it;
+  - an advanced or rarely needed word goes at the end.
+  Pick the spot by reading the lesson's cards around it, and tell the user where you put it and why.
+- Put it in the right lesson's array in the right JSON file (`src/data/*.json`). Do not touch other books.
+- After adding, check the JSON still parses and `npm run build` passes.
+
 ## 8. Pictures and memory sentences (optional, needs Gemini)
 - Pictures: `node scripts/make-images.mjs` fills `emoji`; it skips cards that have one.
 - Memory sentences: `node scripts/make-memos.mjs` fills `memo`.
