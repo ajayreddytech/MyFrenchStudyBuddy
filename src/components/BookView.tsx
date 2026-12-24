@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import type { Lesson } from '../data';
 import { activeCards, bookKey, lessonKey, progressStore } from '../progress';
-import { addLearnEntry } from '../learnLog';
+import { addLearnEntry, learnedIds, useLearnLog } from '../learnLog';
 import { useProgress } from '../useProgress';
 import { ConfirmButton } from './ConfirmButton';
 import { celebrate } from '../celebrate';
@@ -23,7 +23,9 @@ export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: 
   const progress = useProgress(uid);
   const bookLessons = lessons.filter(l => l.book === book);
   const cardCount = bookLessons.reduce((n, l) => n + activeCards(l.cards, progress).length, 0);
-  const cardsDone = bookLessons.flatMap(l => l.cards).filter(c => progress[c.id] === 'read').length;
+  const learnLog = useLearnLog(uid);
+  const learned = learnedIds(learnLog, bookLessons, progress);
+  const cardsDone = bookLessons.flatMap(l => l.cards).filter(c => learned.has(c.id)).length;
   const bookDone = progress[bookKey(book)] === 'done';
   const completed = bookLessons.filter(l => progress[lessonKey(l.id)] === 'done');
   const doneCount = completed.length;

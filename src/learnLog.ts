@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { collection, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db, firebaseEnabled } from './firebase';
+import type { Card, Lesson } from './data';
+import type { ProgressMap } from './progress';
 
 // A record of learning, with the time it happened. One entry each time a card is learned (marked read)
 // and one each time a lesson is finished. The revision screens use these to pick the day's, week's and month's cards.
@@ -73,6 +75,24 @@ const newId = () => `log-${Date.now().toString(36)}-${Math.random().toString(36)
 
 // The learning cycles that are open: each card learned from startAt on (its latest 'card' entry), unless a
 // reset or undo came at or after that time. Returns card id -> the time its cycle started and its lesson.
+// THE one definition of "learned", used for every count and list (Home tiles, Book page, Continue line,
+// Week/Month revision). A card is learned if it is marked read, OR it still has an open learning cycle.
+// The second part keeps a card learned after Reload Read (Reload clears the read mark, but the card stays
+// on the schedule). Deleted cards are never learned. Returns card ids.
+export function learnedIds(entries: LearnEntry[], lessons: Lesson[], progress: ProgressMap): Set<string> {
+  const cardsById = new Map<string, Card>();
+  for (const l of lessons) for (const c of l.cards) cardsById.set(c.id, c);
+  const ids = new Set<string>();
+  for (const [id] of cardsById) {
+    if (progress[id] === 'deleted') continue;
+    if (progress[id] === 'read') ids.add(id);
+  }
+  for (const id of openCycles(entries, 0).keys()) {
+    if (cardsById.has(id) && progress[id] !== 'deleted') ids.add(id);
+  }
+  return ids;
+}
+
 export function openCycles(entries: LearnEntry[], startAt: number): Map<string, { start: number; lessonId: string }> {
   const resetAllAt = { t: -Infinity };
   const resetLessonAt = new Map<string, number>();

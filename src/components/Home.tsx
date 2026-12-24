@@ -6,7 +6,7 @@ import { useProgressState } from '../useProgress';
 import { UploadBook } from './UploadBook';
 import { ProfileMenu } from './ProfileMenu';
 import { RevisionPanel } from './RevisionPanel';
-import { addLearnEntry, useLearnLogState } from '../learnLog';
+import { addLearnEntry, learnedIds, useLearnLogState } from '../learnLog';
 import { periodRange, revisionFor } from '../revision';
 import { spacedDue, type ReviseKind } from '../spaced';
 
@@ -70,7 +70,8 @@ export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson,
   const lessonsDone = lessons.filter(l => progress[lessonKey(l.id)] === 'done').length;
   // Cards in the app (deleted ones are gone) and how many of them are learned (read).
   const totalCards = lessons.reduce((n, l) => n + activeCards(l.cards, progress).length, 0);
-  const cardsDone = lessons.flatMap(l => l.cards).filter(c => progress[c.id] === 'read').length;
+  const learned = learnedIds(learnLog, lessons, progress);
+  const cardsDone = lessons.flatMap(l => l.cards).filter(c => learned.has(c.id)).length;
   const visible = (done: boolean) => filter === 'all' || (filter === 'completed') === done;
 
   // The first lesson with cards still to learn, so the learner can pick up where they stopped.

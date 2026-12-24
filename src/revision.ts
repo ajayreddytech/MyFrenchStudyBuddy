@@ -1,6 +1,6 @@
 import type { Card, Lesson } from './data';
 import { lessonKey, type ProgressMap } from './progress';
-import type { LearnEntry } from './learnLog';
+import { learnedIds, type LearnEntry } from './learnLog';
 
 export type Period = 'day' | 'week' | 'month';
 
@@ -45,8 +45,9 @@ export function revisionFor(period: Period, entries: LearnEntry[], lessons: Less
   for (const e of inRange) {
     if (e.kind === 'card' && e.cardId) lastLearned.set(e.cardId, Math.max(e.at, lastLearned.get(e.cardId) ?? 0));
   }
+  const learned = learnedIds(entries, lessons, progress);
   const cards = [...lastLearned.entries()]
-    .filter(([id]) => cardsById.has(id) && progress[id] === 'read')
+    .filter(([id]) => cardsById.has(id) && learned.has(id))
     .sort((a, b) => a[1] - b[1])
     .map(([id]) => cardsById.get(id)!);
 
