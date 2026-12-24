@@ -47,6 +47,10 @@ const FILTERS: { id: Filter; label: string }[] = [
 // Percentage, safe when the total is zero.
 const pct = (part: number, total: number) => (total ? Math.round((part / total) * 100) : 0);
 
+// Hidden for now: the Cards tile and the Continue learning block. Set to true to show them again.
+const SHOW_CARD_TILE = false;
+const SHOW_CONTINUE = false;
+
 export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson, onPickTest, onLogout, showHidden, onShowHidden }: Props) {
   const { map: progress, loaded: progressLoaded } = useProgressState(user.uid);
   const { entries: learnLog, loaded: logLoaded } = useLearnLogState(user.uid);
@@ -100,7 +104,7 @@ export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson,
   const tiles = [
     { label: 'Books', done: doneBooks, total: books.length },
     { label: 'Lessons', done: lessonsDone, total: lessons.length },
-    { label: 'Cards', done: cardsDone, total: totalCards },
+    ...(SHOW_CARD_TILE ? [{ label: 'Cards', done: cardsDone, total: totalCards }] : []),
   ];
 
   return (
@@ -142,7 +146,7 @@ export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson,
 
       {/* Encouragement: where to pick up, and what was learned this week. */}
       <section className="home-continue">
-        {nextLesson ? (
+        {SHOW_CONTINUE && (nextLesson ? (
           <>
             <div className="home-continue-text">
               <span className="eyebrow">Continue learning</span>
@@ -156,7 +160,7 @@ export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson,
             <span className="eyebrow">All caught up</span>
             <h2>Every lesson is complete</h2>
           </div>
-        )}
+        ))}
         <p className="home-encourage">
           {weekCards > 0
             ? `🌱 You learned ${weekCards} ${weekCards === 1 ? 'card' : 'cards'} this week. Keep going!`
