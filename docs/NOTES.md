@@ -10,7 +10,7 @@ These are the rules the app follows, so that every book (built-in or uploaded) i
 4. **Beginner order:** cards in a lesson go from the simplest and most useful (greetings, basic sentences) to harder or less common words. Related words stay together.
 5. **No repeats in a lesson:** the same French in one lesson is shown once. Matching ignores capitals, punctuation and accents. The first copy is kept.
 6. **Stable card ids:** every card has a fixed `id`. Progress is saved against that id, so reordering or removing hidden repeats never moves anyone's progress.
-7. **Deleting is permanent:** a card marked deleted stays deleted through Reload read, Reset lesson and Reset everything. Only "Undo delete", right after a delete in the same session, brings it back.
+7. **Deleting is permanent:** a card marked deleted stays deleted through Reload read and Reset lesson. Reset everything clears all progress, deleted cards included, and is the only way to bring them back. "Undo delete", right after a delete in the same session, also brings one back.
 8. **Added words:** a word the learner adds is written by Gemini, shown for checking (every field editable), and not saved twice in the same lesson.
 
 ## Features
