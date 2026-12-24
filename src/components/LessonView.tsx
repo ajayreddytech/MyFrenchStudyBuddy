@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { uniqueCards, type Lesson } from '../data';
 import { lessonKey, progressStore } from '../progress';
@@ -9,7 +9,8 @@ import { SwipeCard, type Exit } from './SwipeCard';
 import { ConfirmButton } from './ConfirmButton';
 import { AddWord } from './AddWord';
 import { celebrate } from '../celebrate';
-import { addLearnEntry } from '../learnLog';
+import { addLearnEntry, openCycles, useLearnLog } from '../learnLog';
+import { SPACED_START } from '../spaced';
 import { useHoldRepeat } from '../useHoldRepeat';
 
 interface Props {
@@ -20,6 +21,12 @@ interface Props {
 
 export function LessonView({ lesson, uid, onBack }: Props) {
   const progress = useProgress(uid);
+  const learnLog = useLearnLog(uid);
+  // Cards that already have an open learning cycle. Reading one of them again (for example in a Reload
+  // revision) does not start a new cycle.
+  const openIds = openCycles(learnLog, SPACED_START);
+  // Cards whose read in this session started a new cycle. Only these are taken off the schedule by Undo.
+  const openedHere = useRef<Set<string>>(new Set());
   // The lesson's cards plus any words the learner added to it.
   const custom = useCustomCards(uid, lesson.id);
   const cards = uniqueCards([...lesson.cards, ...custom.map(c => ({ ...c, lessonLabel: lesson.label }))]);
@@ -52,6 +59,12 @@ export function LessonView({ lesson, uid, onBack }: Props) {
       setHistory(h => h.slice(0, -1));
       setFront(last);
       progressStore.clear(uid, [last]).catch(console.error);
+      // Undo takes the card off the schedule only when this session's read started the card's learning cycle.
+      // Undoing a revision read (a card that was already on the schedule, or a Reload) leaves the schedule alone.
+      if (openedHere.current.has(last)) {
+        openedHere.current.delete(last);
+        addLearnEntry(uid, { kind: 'reset', cardId: last, lessonId: lesson.id });
+      }
       return;
     }
     const top = active[0];
@@ -67,7 +80,11 @@ export function LessonView({ lesson, uid, onBack }: Props) {
         setLastDeleted(null);
         setHistory(h => [...h, top.id]);
         progressStore.set(uid, top.id, 'read').catch(console.error);
-        addLearnEntry(uid, { kind: 'card', cardId: top.id, lessonId: lesson.id });
+        // A card with an open cycle keeps it (for example after Reload Read); only a new learning starts one.
+        if (!openIds.has(top.id)) {
+          openedHere.current.add(top.id);
+          addLearnEntry(uid, { kind: 'card', cardId: top.id, lessonId: lesson.id });
+        }
       }
     }, 280);
   };
@@ -129,6 +146,8 @@ export function LessonView({ lesson, uid, onBack }: Props) {
     setLastDeleted(null);
     const toClear = cards.filter(c => progress[c.id] !== 'deleted').map(c => c.id);
     progressStore.clear(uid, [...toClear, lessonKey(lesson.id)]).catch(console.error);
+    // Reset ends the learning cycles in this lesson, so those cards leave the schedule.
+    addLearnEntry(uid, { kind: 'reset', lessonId: lesson.id });
   };
   // Once every card is read or deleted, the lesson marks itself done and moves to the Completed tab.
   const lessonDone = progress[lessonKey(lesson.id)] === 'done';

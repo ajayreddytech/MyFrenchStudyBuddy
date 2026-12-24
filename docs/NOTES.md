@@ -21,6 +21,8 @@ These are the rules the app follows, so that every book (built-in or uploaded) i
 - **Add word:** in a lesson, type a French word or phrase, Gemini writes the full card, you check it and save.
 - **Extra lesson:** "Forms of Address · Monsieur, madame, mademoiselle" in ALF-1, placed after Lesson 10. Its words also appear in the original lessons.
 - **Duplicate removal:** repeats inside a lesson are hidden at load time (the data file is not edited, to keep progress).
+- **Spaced repetition:** Home → profile menu → Revise → Spaced Repetition (between Day and Week). A card comes back on the day it is learned, then 1 day later, then 2, 4, 8, 16, 32 ... days after that (each gap double the one before), with no end. Cards due today, and missed ones not yet reviewed, are listed in this order: most overdue first, then the shorter gap (same day, 2, 4, 8 ...), then the card learned earlier. Got It completes the oldest due review only; later due ones stay on the list. It records the review (`learnLog` kind `review`); Again keeps the card in the session. Learning a card again restarts its cycle. Schedule in `src/spaced.ts` (`spacedDue`, `SPACED_START`).
+- **New content joins Spaced Repetition by default:** every JSON file in `src/data/` is a book, and uploaded PDF books and added words are included too. Nothing needs registering. Spaced Repetition uses the full list (hidden books included).
 - **Upload PDF book:** Home → "＋ Upload PDF book". The PDF is read in the browser, split into small parts, each part goes to Gemini, and the results are joined into lessons and cards with the same rules above. Stored per Google account in Firestore, or in the browser when Firebase is off.
 
 ## Storage
@@ -40,6 +42,7 @@ These are the rules the app follows, so that every book (built-in or uploaded) i
 - Ask AI answer closes with ✕ or Esc and sits above the card text.
 - Space bar plays the French word, same as the up arrow.
 - PDF book upload: reader, AI part-by-part extraction, storage, Home button (in progress when this file was written).
+- Spaced repetition added to the Revise menu (same day, then 1, 2, 4, 8, 16 ... days after a card is learned). Reviews are logged in the learn log.
 
 ## Open items
 

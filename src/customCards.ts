@@ -71,6 +71,13 @@ export function addCustomCard(uid: string, card: CustomCard) {
   return customStore.add(uid, card);
 }
 
+// Every card the learner has added, in every lesson, updated live. Used by the schedule and the revision screens.
+export function useAllCustomCards(uid: string): CustomCard[] {
+  const [all, setAll] = useState<CustomCard[]>([]);
+  useEffect(() => (uid ? customStore.subscribe(uid, setAll) : undefined), [uid]);
+  return all;
+}
+
 // The learner's added cards for one lesson, updated live.
 export function useCustomCards(uid: string, lessonId: string): CustomCard[] {
   const [all, setAll] = useState<CustomCard[]>([]);

@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useAuth } from './auth';
 import { useProgress } from './useProgress';
+import { useAllCustomCards } from './customCards';
 import { SignIn } from './components/SignIn';
 import { Home } from './components/Home';
 import { BookView } from './components/BookView';
 import { LessonView } from './components/LessonView';
 import { TestPanel, type Skill } from './components/TestPanel';
 import { TestPicker } from './components/TestPicker';
-import { lessons as builtInLessons, rulesLessons, a1Lessons, toLessons, type Lesson } from './data';
+import { builtInLessons, toLessons, type Lesson } from './data';
 import { useUploadedBooks } from './books';
 import { HIDDEN_BOOKS, useShowHidden } from './hiddenBooks';
 
@@ -51,7 +52,7 @@ export default function App() {
   const progress = useProgress(user?.uid ?? '');
   // The built-in book first, then every uploaded PDF book, all in one list.
   const allLessons = useMemo(
-    () => [...builtInLessons, ...rulesLessons, ...a1Lessons, ...toLessons(uploaded.flatMap(b => b.lessons))],
+    () => [...builtInLessons, ...toLessons(uploaded.flatMap(b => b.lessons))],
     [uploaded],
   );
   // Hidden books leave the shelf, the counts and the tests until Settings turns them on.
@@ -59,6 +60,19 @@ export default function App() {
   const shownLessons = useMemo(
     () => (showHidden ? allLessons : allLessons.filter(l => !HIDDEN_BOOKS.includes(l.book))),
     [allLessons, showHidden],
+  );
+  // Everything the learner has learned, for the schedule and revision: every book (hidden ones too) and every added word.
+  // Nothing learned is left out, so no card is lost from review.
+  const allAddedWords = useAllCustomCards(user?.uid ?? '');
+  const scheduleLessons = useMemo(
+    () => allLessons.map(l => ({
+      ...l,
+      cards: [
+        ...l.cards,
+        ...allAddedWords.filter(c => c.lessonId === l.id).map(c => ({ ...c, lessonLabel: l.label })),
+      ],
+    })),
+    [allLessons, allAddedWords],
   );
   // Deleted cards are gone for good, so tests and test counts leave them out.
   const testLessons = useMemo(
@@ -105,6 +119,7 @@ export default function App() {
       <Home
         user={user}
         lessons={shownLessons}
+        scheduleLessons={scheduleLessons}
         onOpenBook={book => setView({ kind: 'book', book })}
         onOpenLesson={id => setView({ kind: 'lesson', lessonId: id })}
         onPickTest={() => setView({ kind: 'pick', back: { kind: 'home' } })}

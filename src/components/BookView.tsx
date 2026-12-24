@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import type { Lesson } from '../data';
-import { bookKey, lessonKey, progressStore } from '../progress';
+import { activeCards, bookKey, lessonKey, progressStore } from '../progress';
+import { addLearnEntry } from '../learnLog';
 import { useProgress } from '../useProgress';
 import { ConfirmButton } from './ConfirmButton';
 import { celebrate } from '../celebrate';
@@ -21,8 +22,8 @@ type Tab = 'learning' | 'completed' | 'overview';
 export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: Props) {
   const progress = useProgress(uid);
   const bookLessons = lessons.filter(l => l.book === book);
-  const cardCount = bookLessons.reduce((n, l) => n + l.cards.length, 0);
-  const cardsDone = bookLessons.flatMap(l => l.cards).filter(c => progress[c.id] === 'read' || progress[c.id] === 'deleted').length;
+  const cardCount = bookLessons.reduce((n, l) => n + activeCards(l.cards, progress).length, 0);
+  const cardsDone = bookLessons.flatMap(l => l.cards).filter(c => progress[c.id] === 'read').length;
   const bookDone = progress[bookKey(book)] === 'done';
   const completed = bookLessons.filter(l => progress[lessonKey(l.id)] === 'done');
   const doneCount = completed.length;
@@ -74,8 +75,11 @@ export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: 
     return progressStore.set(uid, bookKey(book), done ? 'done' : null).catch(console.error);
   };
   const reopenLesson = (id: string) => progressStore.set(uid, lessonKey(id), null).catch(console.error);
-  const resetLesson = (l: Lesson) =>
-    progressStore.clear(uid, [...l.cards.filter(c => progress[c.id] !== 'deleted').map(c => c.id), lessonKey(l.id)]).catch(console.error);
+  const resetLesson = (l: Lesson) => {
+    // Reset ends the learning cycles in this lesson, so those cards leave the schedule.
+    addLearnEntry(uid, { kind: 'reset', lessonId: l.id });
+    return progressStore.clear(uid, [...l.cards.filter(c => progress[c.id] !== 'deleted').map(c => c.id), lessonKey(l.id)]).catch(console.error);
+  };
 
   const stop = (e: MouseEvent) => e.stopPropagation();
   const open = (id: string) => () => {
@@ -135,8 +139,8 @@ export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: 
             const done = progress[lessonKey(l.id)] === 'done';
             const read = l.cards.filter(c => progress[c.id] === 'read').length;
             const deleted = l.cards.filter(c => progress[c.id] === 'deleted').length;
-            const left = l.cards.length - read - deleted;
-            const pct = l.cards.length ? Math.round(((read + deleted) / l.cards.length) * 100) : 0;
+            const left = activeCards(l.cards, progress).length - read;
+            const pct = activeCards(l.cards, progress).length ? Math.round((read / activeCards(l.cards, progress).length) * 100) : 0;
             const status = done ? 'completed' : locked ? 'locked' : 'unlocked';
             return (
               <button
@@ -149,7 +153,7 @@ export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: 
                 <span className="ov-num">{i + 1}</span>
                 <span className="ov-main">
                   <b>{l.label}</b>
-                  <span className="muted">{l.subtitle} · {l.cards.length} cards</span>
+                  <span className="muted">{l.subtitle} · {activeCards(l.cards, progress).length} cards</span>
                   <span className="bar"><span style={{ width: `${pct}%` }} /></span>
                 </span>
                 <span className="ov-counts">{left} left · {read} read · {deleted} deleted</span>
@@ -166,8 +170,8 @@ export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: 
         const l = lesson;
         const read = l.cards.filter(c => progress[c.id] === 'read').length;
         const deleted = l.cards.filter(c => progress[c.id] === 'deleted').length;
-        const left = l.cards.length - read - deleted;
-        const pct = l.cards.length ? Math.round(((read + deleted) / l.cards.length) * 100) : 0;
+        const left = activeCards(l.cards, progress).length - read;
+        const pct = activeCards(l.cards, progress).length ? Math.round((read / activeCards(l.cards, progress).length) * 100) : 0;
         const done = progress[lessonKey(l.id)] === 'done';
         return (
           <div className="lesson-stage">
@@ -241,7 +245,7 @@ export function BookView({ book, lessons, uid, onClose, onOpenLesson, onTest }: 
             <article key={l.id} className="completed-row">
               <div className="completed-info">
                 <h3>{l.label}</h3>
-                <p className="muted">{l.subtitle} · {l.cards.length} cards</p>
+                <p className="muted">{l.subtitle} · {activeCards(l.cards, progress).length} cards</p>
               </div>
               <div className="completed-actions">
                 <button className="btn test-btn" onClick={() => onTest(l.id)}>📝 Test</button>

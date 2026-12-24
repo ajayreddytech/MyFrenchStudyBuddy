@@ -4,11 +4,15 @@ import { db, firebaseEnabled } from './firebase';
 
 // A record of learning, with the time it happened. One entry each time a card is learned (marked read)
 // and one each time a lesson is finished. The revision screens use these to pick the day's, week's and month's cards.
+// A 'review' entry is one spaced repetition review finished for a card (stage = the step: 0, 1, 2, 4, 8 ... days after the previous review).
+// A 'reset' entry ends the learning cycle of a card: from a Reset (cardId missing: lessonId is the lesson,
+// or '' for Reset everything) or an Undo (cardId set). Reload Read does not write one, so it keeps the schedule.
 export interface LearnEntry {
   id: string;
-  kind: 'card' | 'lesson';
+  kind: 'card' | 'lesson' | 'review' | 'reset';
   lessonId: string;
   cardId?: string;
+  stage?: number; // for reviews: the step this review was for (0, 1, 2, 4 ... days after the previous review)
   at: number; // milliseconds since 1970
 }
 
@@ -36,7 +40,9 @@ const firestoreStore: LogStore = {
 
 // ---- Local fallback (when Firebase keys are not set) ----
 const localKey = (uid: string) => `alf-learnlog:${uid}`;
-const MAX_LOCAL = 5000;
+// Browser storage holds about 5 MB; an entry is about 150 bytes. Older entries are dropped past this, so
+// keep it large enough to hold a long history. (Firebase has no such limit.)
+const MAX_LOCAL = 30000;
 const listeners = new Map<string, Set<(entries: LearnEntry[]) => void>>();
 
 function readLocal(uid: string): LearnEntry[] {
@@ -65,14 +71,50 @@ const logStore: LogStore = firebaseEnabled ? firestoreStore : localStore;
 
 const newId = () => `log-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
+// The learning cycles that are open: each card learned from startAt on (its latest 'card' entry), unless a
+// reset or undo came at or after that time. Returns card id -> the time its cycle started and its lesson.
+export function openCycles(entries: LearnEntry[], startAt: number): Map<string, { start: number; lessonId: string }> {
+  const resetAllAt = { t: -Infinity };
+  const resetLessonAt = new Map<string, number>();
+  const resetCardAt = new Map<string, number>();
+  for (const e of entries) {
+    if (e.kind !== 'reset') continue;
+    if (e.cardId) resetCardAt.set(e.cardId, Math.max(e.at, resetCardAt.get(e.cardId) ?? -Infinity));
+    else if (!e.lessonId) resetAllAt.t = Math.max(resetAllAt.t, e.at);
+    else resetLessonAt.set(e.lessonId, Math.max(e.at, resetLessonAt.get(e.lessonId) ?? -Infinity));
+  }
+  const latest = new Map<string, { start: number; lessonId: string }>();
+  for (const e of entries) {
+    if (e.kind !== 'card' || !e.cardId || e.at < startAt) continue;
+    const cur = latest.get(e.cardId);
+    if (!cur || e.at > cur.start) latest.set(e.cardId, { start: e.at, lessonId: e.lessonId });
+  }
+  const open = new Map<string, { start: number; lessonId: string }>();
+  for (const [id, c] of latest) {
+    const ended = Math.max(resetAllAt.t, resetLessonAt.get(c.lessonId) ?? -Infinity, resetCardAt.get(id) ?? -Infinity);
+    if (c.start > ended) open.set(id, c);
+  }
+  return open;
+}
+
 // Writes one entry with the current time.
 export function addLearnEntry(uid: string, entry: NewEntry) {
   return logStore.add(uid, { ...entry, id: newId(), at: Date.now() }).catch(console.error);
 }
 
+// Every entry for this learner, updated live, plus whether it has loaded yet.
+export function useLearnLogState(uid: string): { entries: LearnEntry[]; loaded: boolean } {
+  const [entries, setEntries] = useState<LearnEntry[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!uid) return undefined;
+    setLoaded(false);
+    return logStore.subscribe(uid, e => { setEntries(e); setLoaded(true); });
+  }, [uid]);
+  return { entries, loaded };
+}
+
 // Every entry for this learner, updated live.
 export function useLearnLog(uid: string): LearnEntry[] {
-  const [entries, setEntries] = useState<LearnEntry[]>([]);
-  useEffect(() => (uid ? logStore.subscribe(uid, setEntries) : undefined), [uid]);
-  return entries;
+  return useLearnLogState(uid).entries;
 }

@@ -10,6 +10,10 @@ export type Status = 'read' | 'deleted' | 'done';
 export type ProgressMap = Record<string, Status>;
 
 export const lessonKey = (lessonId: string) => `lesson:${lessonId}`;
+
+// Cards that are still in the app: deleted cards are gone, so every count leaves them out.
+export const activeCards = <T extends { id: string }>(cards: T[], progress: ProgressMap): T[] =>
+  cards.filter(c => progress[c.id] !== 'deleted');
 export const bookKey = (book: string) => `book:${book}`;
 
 export interface ProgressStore {

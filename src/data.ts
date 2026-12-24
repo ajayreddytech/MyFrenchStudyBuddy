@@ -1,6 +1,4 @@
 import raw from './data/alf1.json';
-import rulesRaw from './data/rules.json';
-import a1Raw from './data/a1-first-half.json';
 
 export interface Card {
   id: string;
@@ -42,7 +40,9 @@ export function uniqueCards<T extends { fr: string }>(cards: T[]): T[] {
   });
 }
 
-// Each Excel workbook is a book; each lesson sheet is a lesson. To add a book later, add its JSON here.
+// Each Excel workbook is a book; each lesson sheet is a lesson. To add a book, put its JSON file in src/data/
+// (a "lessons" list, as the existing files have). Every JSON file there is picked up automatically, so its
+// lessons and cards join the shelf, the tests, the revision and the Spaced Repetition schedule with no code change.
 // Builds lessons from raw lesson data (the built-in book or an uploaded PDF book).
 export function toLessons(rawLessons: RawLesson[]): Lesson[] {
   return rawLessons.map(l => {
@@ -61,10 +61,34 @@ export function toLessons(rawLessons: RawLesson[]): Lesson[] {
 // The built-in book (ALF-1).
 export const lessons: Lesson[] = toLessons(raw.lessons as RawLesson[]);
 
-// The built-in Rules book: rule cards (pronunciation and grammar rules), kept apart from the vocabulary books.
-export const rulesLessons: Lesson[] = toLessons((rulesRaw as { lessons: RawLesson[] }).lessons);
+// Every built-in book: each JSON file in src/data/ that has a "lessons" list. Found automatically, so a new
+// file needs no code change. The existing books keep their order: ALF-1, Rules, A1 First Half, then any others by name.
+// The Rules book holds rule cards (pronunciation and grammar rules), kept apart from the vocabulary books.
+const BOOK_ORDER = ['alf1', 'rules', 'a1-first-half'];
+const bookFiles = import.meta.glob('./data/*.json', { eager: true }) as Record<string, unknown>;
+const builtInFiles = Object.entries(bookFiles)
+  .map(([path, mod]) => {
+    const file = path.split('/').pop()!.replace(/\.json$/, '');
+    const data = ((mod as { default?: unknown }).default ?? mod) as { lessons?: RawLesson[] };
+    return { file, lessons: data.lessons ?? [] };
+  })
+  .filter(b => b.lessons.length > 0)
+  .sort((a, b) => {
+    const ia = BOOK_ORDER.indexOf(a.file);
+    const ib = BOOK_ORDER.indexOf(b.file);
+    if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    return a.file.localeCompare(b.file);
+  });
 
-// The A1 First Half book, from the TEF workbook: one lesson per sheet, with Alphabet and Numbers as their own lessons.
-export const a1Lessons: Lesson[] = toLessons((a1Raw as { lessons: RawLesson[] }).lessons);
+export const builtInLessons: Lesson[] = builtInFiles.flatMap(b => toLessons(b.lessons));
+
+// Two lessons with the same id would share progress and schedule, so flag it loudly.
+{
+  const seenLessonIds = new Set<string>();
+  for (const l of builtInLessons) {
+    if (seenLessonIds.has(l.id)) console.error(`Duplicate lesson id "${l.id}" in the built-in books. Give each lesson a unique id.`);
+    seenLessonIds.add(l.id);
+  }
+}
 
 export const lessonById = (id: string) => lessons.find(l => l.id === id);

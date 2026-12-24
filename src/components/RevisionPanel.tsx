@@ -3,16 +3,19 @@ import type { Card, Lesson } from '../data';
 import { playFrench } from '../speech';
 
 interface Props {
-  title: string; // e.g. "Today's Revision"
+  title: string; // e.g. "Day Revision"
   label: string; // e.g. "Today"
+  summary: string; // the line under the title on the first screen
+  emptyText: string; // shown instead of Start when there are no cards
   cards: Card[];
   lessons: Lesson[];
+  onGotIt?: (card: Card) => void; // called when a card is marked Got It
   onClose: () => void;
 }
 
 // A quick revision: see the French, say the meaning in your head, reveal it, then mark it Got It or Again.
 // Again cards come back later in the same session, until every card is Got It.
-export function RevisionPanel({ title, label, cards, lessons, onClose }: Props) {
+export function RevisionPanel({ title, label, summary, emptyText, cards, lessons, onGotIt, onClose }: Props) {
   const [phase, setPhase] = useState<'intro' | 'card' | 'done'>('intro');
   const [queue, setQueue] = useState<Card[]>([]);
   const [revealed, setRevealed] = useState(false);
@@ -28,6 +31,7 @@ export function RevisionPanel({ title, label, cards, lessons, onClose }: Props) 
   const current = queue[0];
 
   const gotIt = () => {
+    if (current) onGotIt?.(current);
     const rest = queue.slice(1);
     setQueue(rest);
     setRevealed(false);
@@ -54,16 +58,14 @@ export function RevisionPanel({ title, label, cards, lessons, onClose }: Props) 
 
         {phase === 'intro' && (
           <div className="revision-body">
-            <p className="muted">
-              {cards.length} {cards.length === 1 ? 'card' : 'cards'} learned in this period · {lessons.length} {lessons.length === 1 ? 'lesson' : 'lessons'} completed
-            </p>
+            <p className="muted">{summary}</p>
             {lessons.length > 0 && (
               <div className="revision-lessons">
                 {lessons.map(l => <span key={l.id} className="chip">{l.label}</span>)}
               </div>
             )}
             {cards.length === 0 ? (
-              <div className="empty">Nothing learned in this period yet. Learn some cards and they will appear here.</div>
+              <div className="empty">{emptyText}</div>
             ) : (
               <button className="btn primary big" onClick={start}>Start Revision</button>
             )}

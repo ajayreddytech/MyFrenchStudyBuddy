@@ -1,23 +1,34 @@
 import { useState } from 'react';
 import type { AppUser } from '../auth';
-import type { Lesson } from '../data';
-import { bookKey, lessonKey, progressStore } from '../progress';
-import { useProgress } from '../useProgress';
+import type { Card, Lesson } from '../data';
+import { activeCards, bookKey, lessonKey, progressStore } from '../progress';
+import { useProgressState } from '../useProgress';
 import { UploadBook } from './UploadBook';
 import { ProfileMenu } from './ProfileMenu';
 import { RevisionPanel } from './RevisionPanel';
-import { useLearnLog } from '../learnLog';
-import { revisionFor, type Period } from '../revision';
+import { addLearnEntry, useLearnLogState } from '../learnLog';
+import { periodRange, revisionFor } from '../revision';
+import { spacedDue, type ReviseKind } from '../spaced';
 
-const REVISION_TITLES: Record<Period, string> = {
+// What the menu can open: a revision, today's spaced repetition, or the spaced repetition of one missed day.
+export type Opened = ReviseKind | { missedDay: number };
+
+const REVISION_TITLES: Record<ReviseKind, string> = {
   day: "Day Revision",
+  space: "Spaced Repetition",
   week: "Week Revision",
   month: "Month Revision",
 };
 
+// The line under the title on a period revision: how many cards and lessons it covers.
+const periodSummary = (cards: number, lessons: number) =>
+  `${cards} ${cards === 1 ? 'card' : 'cards'} learned in this period · ${lessons} ${lessons === 1 ? 'lesson' : 'lessons'} completed`;
+const periodEmpty = 'Nothing learned in this period yet. Learn some cards and they will appear here.';
+
 interface Props {
   user: AppUser;
-  lessons: Lesson[]; // the built-in book plus any uploaded PDF books
+  lessons: Lesson[]; // the built-in book plus any uploaded PDF books, as shown on the shelf
+  scheduleLessons: Lesson[]; // every book (hidden too) with every added word: used for the schedule and revision
   onOpenBook: (book: string) => void;
   onOpenLesson: (lessonId: string) => void;
   onPickTest: () => void;
@@ -36,33 +47,53 @@ const FILTERS: { id: Filter; label: string }[] = [
 // Percentage, safe when the total is zero.
 const pct = (part: number, total: number) => (total ? Math.round((part / total) * 100) : 0);
 
-export function Home({ user, lessons, onOpenBook, onOpenLesson, onPickTest, onLogout, showHidden, onShowHidden }: Props) {
-  const progress = useProgress(user.uid);
-  const learnLog = useLearnLog(user.uid);
+export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson, onPickTest, onLogout, showHidden, onShowHidden }: Props) {
+  const { map: progress, loaded: progressLoaded } = useProgressState(user.uid);
+  const { entries: learnLog, loaded: logLoaded } = useLearnLogState(user.uid);
   const [filter, setFilter] = useState<Filter>('active');
   const [confirmReset, setConfirmReset] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [revising, setRevising] = useState<Period | null>(null);
+  const [revising, setRevising] = useState<Opened | null>(null);
   const [notice, setNotice] = useState('');
+  // Every card whose review is due today or earlier and not yet done. Cards are grouped by the day they were due.
+  const ready = progressLoaded && logLoaded;
+  const pending = ready ? spacedDue(learnLog, scheduleLessons, progress) : [];
+  const todayStart = periodRange('day').start;
+  // Today's group: the main Spaced Repetition button.
+  const dueToday = pending.filter(d => d.dueDay === todayStart);
+  // Earlier days that still have cards not reviewed: one button each, oldest first, until they are done.
+  const missedDays = [...new Set(pending.filter(d => d.dueDay < todayStart).map(d => d.dueDay))].sort((a, b) => a - b);
+  const dayLabel = (t: number) => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
   const books = [...new Set(lessons.map(l => l.book))];
   const doneBooks = books.filter(b => progress[bookKey(b)] === 'done').length;
   const lessonsDone = lessons.filter(l => progress[lessonKey(l.id)] === 'done').length;
-  const totalCards = lessons.reduce((n, l) => n + l.cards.length, 0);
-  const cardsDone = lessons
-    .flatMap(l => l.cards)
-    .filter(c => progress[c.id] === 'read' || progress[c.id] === 'deleted').length;
+  // Cards in the app (deleted ones are gone) and how many of them are learned (read).
+  const totalCards = lessons.reduce((n, l) => n + activeCards(l.cards, progress).length, 0);
+  const cardsDone = lessons.flatMap(l => l.cards).filter(c => progress[c.id] === 'read').length;
   const visible = (done: boolean) => filter === 'all' || (filter === 'completed') === done;
 
   // The first lesson with cards still to learn, so the learner can pick up where they stopped.
   const nextLesson = lessons.find(l => progress[lessonKey(l.id)] !== 'done' && l.cards.some(c => !progress[c.id]));
-  const weekCards = revisionFor('week', learnLog, lessons, progress).cards.length;
+  const weekCards = revisionFor('week', learnLog, scheduleLessons, progress).cards.length;
 
   const resetEverything = async () => {
     // Deleted cards stay deleted, like Reset lesson and Reset book. Everything else (read cards, lesson/book marks) is cleared.
     const toClear = Object.keys(progress).filter(id => progress[id] !== 'deleted');
+    // Reset everything ends every learning cycle (lessonId '' means all). Deleted cards stay deleted.
+    await addLearnEntry(user.uid, { kind: 'reset', lessonId: '' });
     await progressStore.clear(user.uid, toClear).catch(console.error);
     setConfirmReset(false);
+  };
+
+  // Got It on a spaced repetition card records that card's one due review. The next review is then counted
+  // from today, so a missed review is never skipped: it stays on the list until it is done.
+  const markReviewed = (card: Card) => {
+    const item = pending.find(d => d.card.id === card.id);
+    if (!item) return;
+    addLearnEntry(user.uid, { kind: 'review', lessonId: card.lessonId, cardId: card.id, stage: item.step }).catch(() =>
+      setNotice(`Could not save the review of "${card.fr}". It will show again. Check your connection.`),
+    );
   };
 
   const tiles = [
@@ -85,7 +116,8 @@ export function Home({ user, lessons, onOpenBook, onOpenLesson, onPickTest, onLo
           user={user}
           onLogout={onLogout}
           onTest={onPickTest}
-          onRevise={period => setRevising(period)}
+          onRevise={kind => setRevising(kind)}
+          missedDays={missedDays.map(day => ({ day, label: dayLabel(day) }))}
           showHidden={showHidden}
           onShowHidden={onShowHidden}
         />
@@ -114,7 +146,7 @@ export function Home({ user, lessons, onOpenBook, onOpenLesson, onPickTest, onLo
             <div className="home-continue-text">
               <span className="eyebrow">Continue learning</span>
               <h2>{nextLesson.label}</h2>
-              <p className="muted small">{nextLesson.subtitle} · {nextLesson.cards.length} cards</p>
+              <p className="muted small">{nextLesson.subtitle} · {activeCards(nextLesson.cards, progress).length} cards</p>
             </div>
             <button className="btn primary" onClick={() => onOpenLesson(nextLesson.id)}>Study Now →</button>
           </>
@@ -153,11 +185,12 @@ export function Home({ user, lessons, onOpenBook, onOpenLesson, onPickTest, onLo
           .filter(b => visible(progress[bookKey(b)] === 'done'))
           .map(book => {
             const bl = lessons.filter(l => l.book === book);
-            const cards = bl.flatMap(l => l.cards);
+            const all = bl.flatMap(l => l.cards);
+            const cards = activeCards(all, progress);
             const read = cards.filter(c => progress[c.id] === 'read').length;
-            const deleted = cards.filter(c => progress[c.id] === 'deleted').length;
+            const deleted = all.length - cards.length;
             const lessonsDoneInBook = bl.filter(l => progress[lessonKey(l.id)] === 'done').length;
-            const bookPct = pct(read + deleted, cards.length);
+            const bookPct = pct(read, cards.length);
             const done = progress[bookKey(book)] === 'done';
             return (
               <article
@@ -209,12 +242,48 @@ export function Home({ user, lessons, onOpenBook, onOpenLesson, onPickTest, onLo
         <span className="muted small">Tap a book to open it</span>
       </footer>
 
-      {revising && (() => {
-        const r = revisionFor(revising, learnLog, lessons, progress);
+      {revising === 'space' && (
+        <RevisionPanel
+          title={REVISION_TITLES.space}
+          label="Due today"
+          summary={!ready
+            ? 'Loading your history…'
+            : `${dueToday.length} ${dueToday.length === 1 ? 'card' : 'cards'} due today${missedDays.length ? ` · ${missedDays.length} missed ${missedDays.length === 1 ? 'day' : 'days'}: see the buttons in the menu` : ''}`}
+          emptyText={ready ? "No cards are due today. Cards you learn come back here the same day, then the next day, then on day 2, 4, 8, 16, 32 and so on." : "Loading your learning history. Try again in a moment."}
+          cards={dueToday.map(d => d.card)}
+          lessons={[]}
+          onGotIt={markReviewed}
+          onClose={() => setRevising(null)}
+        />
+      )}
+
+      {revising && typeof revising === 'object' && (() => {
+        // A missed day: the cards that were due on that day and are still not reviewed.
+        const items = pending.filter(d => d.dueDay === revising.missedDay);
+        return (
+          <RevisionPanel
+            title={REVISION_TITLES.space}
+            label={`Overdue · due ${dayLabel(revising.missedDay)}`}
+            summary={items.length
+              ? `${items.length} ${items.length === 1 ? 'card was' : 'cards were'} due on this day and not yet reviewed`
+              : 'Every card for this day is done.'}
+            emptyText="Every card for this day is done."
+            cards={items.map(d => d.card)}
+            lessons={[]}
+            onGotIt={markReviewed}
+            onClose={() => setRevising(null)}
+          />
+        );
+      })()}
+
+      {revising && typeof revising === 'string' && revising !== 'space' && (() => {
+        const r = revisionFor(revising, learnLog, scheduleLessons, progress);
         return (
           <RevisionPanel
             title={REVISION_TITLES[revising]}
             label={r.label}
+            summary={periodSummary(r.cards.length, r.lessons.length)}
+            emptyText={periodEmpty}
             cards={r.cards}
             lessons={r.lessons}
             onClose={() => setRevising(null)}

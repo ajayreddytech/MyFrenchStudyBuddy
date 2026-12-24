@@ -1,24 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AppUser } from '../auth';
-import type { Period } from '../revision';
+import type { ReviseKind } from '../spaced';
 
 interface Props {
   user: AppUser;
   onLogout: () => Promise<void>;
   onTest: () => void;
-  onRevise: (period: Period) => void;
+  onRevise: (kind: ReviseKind | { missedDay: number }) => void;
+  missedDays: { day: number; label: string }[]; // earlier days with spaced repetition cards not yet done
   showHidden: boolean;
   onShowHidden: (on: boolean) => void;
 }
 
-const REVISE: { period: Period; icon: string; label: string }[] = [
-  { period: 'day', icon: '☀️', label: 'Day Revision' },
-  { period: 'week', icon: '📅', label: 'Week Revision' },
-  { period: 'month', icon: '🗓️', label: 'Month Revision' },
+// Day Revision is hidden from the menu (set to true to show it again). Its code is kept.
+const SHOW_DAY_REVISION = false;
+
+const ALL_REVISE: { kind: ReviseKind; icon: string; label: string }[] = [
+  { kind: 'day', icon: '☀️', label: 'Day Revision' },
+  { kind: 'space', icon: '🔁', label: 'Spaced Repetition' },
+  { kind: 'week', icon: '📅', label: 'Week Revision' },
+  { kind: 'month', icon: '🗓️', label: 'Month Revision' },
 ];
+const REVISE = ALL_REVISE.filter(r => r.kind !== 'day' || SHOW_DAY_REVISION);
 
 // The menu in the top-right corner: who is signed in, Test, Revise, and Sign Out.
-export function ProfileMenu({ user, onLogout, onTest, onRevise, showHidden, onShowHidden }: Props) {
+export function ProfileMenu({ user, onLogout, onTest, onRevise, missedDays, showHidden, onShowHidden }: Props) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -75,8 +81,14 @@ export function ProfileMenu({ user, onLogout, onTest, onRevise, showHidden, onSh
           </button>
 
           <div className="profile-group-label">Revise</div>
+          {/* One button per earlier day with spaced repetition cards still to do. Each goes away when its cards are done. */}
+          {missedDays.map(m => (
+            <button key={`missed-${m.day}`} className="profile-item" role="menuitem" onClick={() => { setOpen(false); onRevise({ missedDay: m.day }); }}>
+              🔁 Spaced Repetition · {m.label} <span style={{ color: 'var(--gold)', fontSize: 12, fontWeight: 700 }}>overdue</span>
+            </button>
+          ))}
           {REVISE.map(r => (
-            <button key={r.period} className="profile-item" role="menuitem" onClick={() => { setOpen(false); onRevise(r.period); }}>
+            <button key={r.kind} className="profile-item" role="menuitem" onClick={() => { setOpen(false); onRevise(r.kind); }}>
               {r.icon} {r.label}
             </button>
           ))}

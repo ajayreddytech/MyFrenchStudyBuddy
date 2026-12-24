@@ -3,6 +3,36 @@
 Use this for any new book: an Excel workbook (.xlsx / .xlsm), a PDF, or a built-in data file.
 The app rules are in `docs/NOTES.md`. Follow both.
 
+## READ FIRST (every new session, before doing anything)
+Read this whole file and `docs/NOTES.md`. Then, before changing any code, check the points below.
+
+**A. Where the book file is.** The user may give a source file anywhere on their laptop (for example `D:\...\Something.xlsm`), or it may sit in the repo root (`ALF_TEF_First_Half.xlsm` and `ALF-1_Lesson_Notes.xlsm` are there now). Read it from the path it is in, wherever that is. Never assume a fixed folder. Only the finished JSON goes into the repo, in `src/data/`.
+
+**B. Where the finished book goes.** One JSON file in `src/data/` with a `lessons` list (same shape as `alf1.json`). Every JSON file in `src/data/` is loaded automatically by `builtInLessons` in `src/data.ts` (it uses `import.meta.glob`). So a new book needs no code change and no registration. Order on the shelf: ALF-1, Rules, A1 First Half, then any other book by file name. Do not rename the three existing files.
+
+**C. Everything is in Spaced Repetition by default.** New books, lessons, cards, uploaded PDF books and words the learner adds by hand are all scheduled once they are read. Hidden books are scheduled too (the Settings switch only hides them from the shelf). See section 12.
+
+**D. Check after every new book.**
+1. Each new lesson id is unique across all books. Two lessons with the same id share progress and schedule. The app logs an error in the console if that happens.
+2. `npx tsc -b` passes, and `npm run build` passes.
+3. Open the app and check the book shows on the shelf with the right lesson and card counts. The test is safe to run on a local copy with `VITE_FIREBASE_API_KEY=` and `VITE_FIREBASE_PROJECT_ID=` empty, so the real account is not touched.
+
+## 12. Spaced Repetition: how new content is treated (read before changing the scheduler)
+Code: `src/spaced.ts` (schedule), `src/learnLog.ts` (the log and `openCycles`), `src/components/Home.tsx` (the menu buttons and Got It), `src/components/LessonView.tsx` (reads, Undo, Reload, Reset).
+
+- **Start date:** `SPACED_START` = 24 Dec 2026 (local midnight). Cards read before this date are not scheduled. This is the user's choice. Ask before changing it.
+- **Schedule (the standard rule):** a card read on day N is reviewed on day N (same day). The next review is 1 day after the last review, then 2, 4, 8, 16 days after that, doubling each time, with no end. Each step counts from the last review. A late review moves all later steps to start from the late day.
+- **Log entries:** `card` = a read that starts a learning cycle. `review` = a Got It, with the step (`stage`). `reset` = the cycle ends (Reset Everything, Reset Lesson, Reset Book, or Undo of a read that started the cycle). Only one review per card per calendar day counts, so a double tap cannot skip a step.
+- **Reload Read does not touch the schedule.** Re-reading a card that is already on the schedule does not start a new cycle. Undo of a read that did not start the cycle leaves the schedule alone.
+- **Deleted cards** leave the schedule. Reset keeps them deleted.
+- **Menu:** today's cards are under "Spaced Repetition". Each earlier day that still has cards not yet done gets its own button, labelled "overdue". The button goes away when those cards are done. Day Revision is hidden (`SHOW_DAY_REVISION` in `ProfileMenu.tsx`).
+- **Same French, one card:** a word that appears twice in the schedule (two lessons, or an added copy) is shown once, the copy first in the stack.
+- **Stack order:** most overdue first; on the same day, the shorter step first; then the card read earlier. No random order.
+- **Loading:** the list says "Loading" until the saved data has loaded, so it never shows an empty list by mistake.
+- **Failed save:** if a review cannot be saved, the card comes back as due and a message says so.
+
+Tests used so far (they were scratch scripts, not in the repo): a 500-day simulation with a model of the rule (0 mismatches at 0%, 75% and 100% reviews done), and browser checks on a local copy (missed-day buttons, Got It, Reload, Undo).
+
 The learner's goal: a book where every French word from the source is one card, no card is repeated inside a lesson, lessons and cards go from easiest / most needed to harder, and every card reads correctly in the app.
 
 ## 0. Get the source file
