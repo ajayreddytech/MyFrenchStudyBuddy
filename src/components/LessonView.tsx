@@ -10,6 +10,7 @@ import { ConfirmButton } from './ConfirmButton';
 import { AddWord } from './AddWord';
 import { celebrate } from '../celebrate';
 import { addLearnEntry } from '../learnLog';
+import { useHoldRepeat } from '../useHoldRepeat';
 
 interface Props {
   lesson: Lesson;
@@ -70,6 +71,10 @@ export function LessonView({ lesson, uid, onBack }: Props) {
       }
     }, 280);
   };
+
+  // Dock buttons: a tap does one step; holding the button keeps stepping at a steady pace.
+  const undoHold = useHoldRepeat(() => decide('undo'));
+  const gotItHold = useHoldRepeat(() => decide('right'));
 
   // Each time a new card comes to the top, play its French word (like pressing Listen).
   const topId = active[0]?.id;
@@ -259,9 +264,9 @@ export function LessonView({ lesson, uid, onBack }: Props) {
 
           {/* Phone only: the card actions, big and labelled, under the thumb. */}
           <nav className="lv-dock" aria-label="Card actions">
-            <button className="lv-dock-btn" onClick={() => decide('undo')} disabled={history.length === 0 && read.length === 0}><span>↶</span>Undo</button>
+            <button className="lv-dock-btn" {...undoHold} disabled={history.length === 0 && read.length === 0}><span>↶</span>Undo</button>
             <button className="lv-dock-btn danger" onClick={() => decide('delete')}><span>🗑</span>Delete</button>
-            <button className="lv-dock-btn primary" onClick={() => decide('right')}><span>✓</span>Got It</button>
+            <button className="lv-dock-btn primary" {...gotItHold}><span>✓</span>Got It</button>
           </nav>
         </>
       )}
