@@ -5,6 +5,7 @@ import { lessonKey, progressStore } from '../progress';
 import { useProgress } from '../useProgress';
 import { useCustomCards } from '../customCards';
 import { playFrench } from '../speech';
+import { speechText } from '../verbForms';
 import { SwipeCard, type Exit } from './SwipeCard';
 import { ConfirmButton } from './ConfirmButton';
 import { AddWord } from './AddWord';
@@ -95,9 +96,12 @@ export function LessonView({ lesson, uid, onBack }: Props) {
 
   // Each time a new card comes to the top, play its French word (like pressing Listen).
   const topId = active[0]?.id;
+  // Verb cards: the tense shown on the top card. Each new card starts at its first tense.
+  const [shownTense, setShownTense] = useState({ id: '', tense: 0 });
+  const tenseOf = (id: string) => (shownTense.id === id ? shownTense.tense : 0);
   useEffect(() => {
     const top = active[0];
-    if (top) playFrench(top.fr, false);
+    if (top) playFrench(speechText(top, tenseOf(top.id)), false);
     // Runs only when the top card changes, not on every re-render.
   }, [topId]);
 
@@ -118,7 +122,7 @@ export function LessonView({ lesson, uid, onBack }: Props) {
         // ↑ or Space plays the top card like Listen; ↓ plays it slowly like Slow.
         e.preventDefault();
         const top = active[0];
-        if (top) playFrench(top.fr, e.key === 'ArrowDown');
+        if (top) playFrench(speechText(top, tenseOf(top.id)), e.key === 'ArrowDown');
       }
     };
     window.addEventListener('keydown', onKey);
@@ -273,6 +277,8 @@ export function LessonView({ lesson, uid, onBack }: Props) {
                   card={card}
                   isTop={depth === 0}
                   depth={depth}
+                  tense={tenseOf(card.id)}
+                  onTense={tense => setShownTense({ id: card.id, tense })}
                   exit={exiting?.id === card.id ? exiting.kind : null}
                   onSwipe={dir => decide(dir === 'left' ? 'undo' : 'right')}
                   onDelete={depth === 0 ? () => decide('delete') : undefined}

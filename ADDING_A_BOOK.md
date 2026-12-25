@@ -57,6 +57,7 @@ Check the column order on every sheet. Some sheets have French first and English
 ## 3. Extract the cards (script, then check by eye)
 - Use the `xlsx` package already in `node_modules` (`require('…/node_modules/xlsx')`). Read each sheet with `sheet_to_json(…, {header:1, defval:'', raw:false, blankrows:false})`.
 - Each card: `id` (stable and unique, book prefix + sheet + row, e.g. `a1-verbs-r12`), `fr` (correct accents, apostrophes, articles), `en`, `when` (the usage note from the sheet), `easy`, `ipa`. Leave `easy` and `ipa` empty when the sheet has none.
+- Verb tables: one card per verb, not one card per form. Put every form in `forms` (a list of tenses, each `{name, use, rows:[{fr, en, easy}]}`), stacked je to ils / elles. Name the card `être (présent)` or `être (tous les temps)`, so it is not taken for a repeat of the infinitive card. The card shows, plays and tests these forms (`src/verbForms.ts`).
 - Strip boilerplate from usage notes such as "Use it in the spelling of the word…" and double full stops (`..`).
 - Look for and fix:
   - header rows read as cards ("English meaning | French word…", "Letters | As in English…"): remove them;

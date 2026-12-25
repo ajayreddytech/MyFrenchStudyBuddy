@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Card, Lesson } from '../data';
 import { playFrench } from '../speech';
+import { speechText } from '../verbForms';
 
 interface Props {
   title: string; // e.g. "Day Revision"
@@ -79,10 +80,13 @@ export function RevisionPanel({ title, label, summary, emptyText, cards, lessons
 
             <div className="revision-card">
               <div className="revision-fr">{current.fr}</div>
-              <button className="btn ghost small" onClick={() => playFrench(current.fr, false)}>🔊 Listen</button>
+              <button className="btn ghost small" onClick={() => playFrench(speechText(current), false)}>🔊 Listen</button>
               {revealed ? (
                 <div className="revision-answer">
                   <div className="revision-en">{current.en}</div>
+                  {current.forms?.map(t => (
+                    <p key={t.name} className="revision-forms"><b>{t.name}</b>{t.rows.map(r => <span key={r.fr}>{r.fr}</span>)}</p>
+                  ))}
                   {current.when && <p className="muted small">{current.when}</p>}
                 </div>
               ) : (

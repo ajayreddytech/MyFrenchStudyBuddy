@@ -4,6 +4,7 @@ import type { Card, Lesson } from '../data';
 import { activeCards, bookKey, lessonKey, progressStore } from '../progress';
 import { useProgressState } from '../useProgress';
 import { UploadBook } from './UploadBook';
+import { RevealBooks } from './RevealBooks';
 import { ProfileMenu } from './ProfileMenu';
 import { RevisionPanel } from './RevisionPanel';
 import { addLearnEntry, learnedIds, useLearnLogState } from '../learnLog';
@@ -33,8 +34,8 @@ interface Props {
   onOpenLesson: (lessonId: string) => void;
   onPickTest: () => void;
   onLogout: () => Promise<void>;
-  showHidden: boolean; // Settings: show the books hidden from the shelf
-  onShowHidden: (on: boolean) => void;
+  hiddenBooks: { book: string; shown: boolean }[]; // books hidden from the shelf, and which the learner has revealed
+  onRevealBook: (book: string, on: boolean) => void;
 }
 
 type Filter = 'active' | 'completed' | 'all';
@@ -51,10 +52,11 @@ const pct = (part: number, total: number) => (total ? Math.round((part / total) 
 const SHOW_CARD_TILE = false;
 const SHOW_CONTINUE = false;
 
-export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson, onPickTest, onLogout, showHidden, onShowHidden }: Props) {
+export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson, onPickTest, onLogout, hiddenBooks, onRevealBook }: Props) {
   const { map: progress, loaded: progressLoaded } = useProgressState(user.uid);
   const { entries: learnLog, loaded: logLoaded } = useLearnLogState(user.uid);
   const [filter, setFilter] = useState<Filter>('active');
+  const [revealOpen, setRevealOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [revising, setRevising] = useState<Opened | null>(null);
@@ -123,8 +125,7 @@ export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson,
           onTest={onPickTest}
           onRevise={kind => setRevising(kind)}
           missedDays={missedDays.map(day => ({ day, label: dayLabel(day) }))}
-          showHidden={showHidden}
-          onShowHidden={onShowHidden}
+          onRevealHidden={() => setRevealOpen(true)}
         />
       </header>
 
@@ -295,6 +296,15 @@ export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson,
           />
         );
       })()}
+
+      {revealOpen && (
+        <RevealBooks
+          books={hiddenBooks}
+          lessons={scheduleLessons}
+          onRevealBook={onRevealBook}
+          onClose={() => setRevealOpen(false)}
+        />
+      )}
 
       {uploading && (
         <UploadBook

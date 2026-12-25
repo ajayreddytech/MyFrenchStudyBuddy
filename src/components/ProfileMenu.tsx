@@ -8,8 +8,7 @@ interface Props {
   onTest: () => void;
   onRevise: (kind: ReviseKind | { missedDay: number }) => void;
   missedDays: { day: number; label: string }[]; // earlier days with spaced repetition cards not yet done
-  showHidden: boolean;
-  onShowHidden: (on: boolean) => void;
+  onRevealHidden: () => void; // opens the pop-up listing the hidden books
 }
 
 // Day Revision is hidden from the menu (set to true to show it again). Its code is kept.
@@ -24,7 +23,7 @@ const ALL_REVISE: { kind: ReviseKind; icon: string; label: string }[] = [
 const REVISE = ALL_REVISE.filter(r => r.kind !== 'day' || SHOW_DAY_REVISION);
 
 // The menu in the top-right corner: who is signed in, Test, Revise, and Sign Out.
-export function ProfileMenu({ user, onLogout, onTest, onRevise, missedDays, showHidden, onShowHidden }: Props) {
+export function ProfileMenu({ user, onLogout, onTest, onRevise, missedDays, onRevealHidden }: Props) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -94,13 +93,8 @@ export function ProfileMenu({ user, onLogout, onTest, onRevise, missedDays, show
           ))}
 
           <div className="profile-group-label">Settings</div>
-          <button
-            className="profile-item"
-            role="menuitemcheckbox"
-            aria-checked={showHidden}
-            onClick={() => onShowHidden(!showHidden)}
-          >
-            {showHidden ? '☑' : '☐'} Show A1 First Half on Home
+          <button className="profile-item" role="menuitem" onClick={() => { setOpen(false); onRevealHidden(); }}>
+            👁 Reveal hidden books…
           </button>
 
           {user.cloud && (

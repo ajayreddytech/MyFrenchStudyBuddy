@@ -1009,3 +1009,23 @@ input, textarea, select, button { color-scheme: dark; }
 .deleted-modal .btn.primary { margin-top: 6px; justify-self: stretch; }
 .book-home-btn { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .book-home-btn:hover { transform: scale(1.08); }
+
+/* ---- Verb cards: every form of a verb, stacked by tense ---- */
+.verb-forms { margin-top: 2px; }
+.verb-tenses { display: flex; flex-wrap: wrap; gap: 6px; }
+.verb-tenses button {
+  font: inherit; font-size: 13px; padding: 5px 11px; border-radius: 99px; cursor: pointer;
+  color: var(--muted); background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line);
+}
+.verb-tenses button.on { color: #fff; background: rgba(124, 92, 255, 0.35); border-color: rgba(124, 92, 255, 0.7); }
+.verb-use { margin: 8px 0 4px; font-size: 13px; color: var(--muted); }
+.verb-forms ul { list-style: none; margin: 0; padding: 0; }
+.verb-forms li {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+  padding: 3px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.verb-forms li b { font-size: 17px; color: #fff; }
+.verb-forms li span { font-size: 13px; color: #c4b5fd; text-align: right; }
+.revision-forms { display: flex; flex-direction: column; gap: 2px; margin: 8px 0; }
+@media (max-height: 720px) { .verb-forms li { padding: 1px 0; } .verb-forms li b { font-size: 15px; } }
+@media (max-width: 480px) { .verb-tenses button { padding: 5px 8px; font-size: 12px; } .verb-forms li b { font-size: 15px; } .verb-forms li span { font-size: 12px; } }

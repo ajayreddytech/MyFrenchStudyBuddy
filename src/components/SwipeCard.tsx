@@ -1,6 +1,7 @@
 import { useRef, useState, type CSSProperties } from 'react';
 import type { Card } from '../data';
 import { playFrench } from '../speech';
+import { cardTitle, speechText } from '../verbForms';
 import { AskBox } from './AskBox';
 
 export type Exit = 'left' | 'right' | 'delete';
@@ -11,10 +12,12 @@ interface Props {
   depth: number; // 0 = top card
   exit: Exit | null;
   onSwipe: (dir: 'left' | 'right') => void;
+  tense: number; // verb cards: the tense shown
+  onTense: (tense: number) => void;
   onDelete?: () => void; // Only the top card gets a delete button.
 }
 
-export function SwipeCard({ card, isTop, depth, exit, onSwipe, onDelete }: Props) {
+export function SwipeCard({ card, isTop, depth, exit, onSwipe, tense, onTense, onDelete }: Props) {
   const [dx, setDx] = useState(0);
   const start = useRef<number | null>(null);
   // Where the touch began, and whether it began on a button or the Ask box (those keep their own taps).
@@ -77,15 +80,15 @@ export function SwipeCard({ card, isTop, depth, exit, onSwipe, onDelete }: Props
         <div className="card-head">
           <div className="card-words">
             <div className="flash-top">
-              <div className="fr">{card.fr}</div>
+              <div className="fr">{cardTitle(card)}</div>
               <div className="en">{card.en}</div>
             </div>
 
             <div className="sound-row">
-              <button className="sound" aria-label="Play" onPointerDown={e => e.stopPropagation()} onClick={() => playFrench(card.fr, false)}>
+              <button className="sound" aria-label="Play" onPointerDown={e => e.stopPropagation()} onClick={() => playFrench(speechText(card, tense), false)}>
                 🔊 <span>Listen</span>
               </button>
-              <button className="sound slow" aria-label="Play slowly" onPointerDown={e => e.stopPropagation()} onClick={() => playFrench(card.fr, true)}>
+              <button className="sound slow" aria-label="Play slowly" onPointerDown={e => e.stopPropagation()} onClick={() => playFrench(speechText(card, tense), true)}>
                 🐢 <span>Slow</span>
               </button>
             </div>
@@ -98,9 +101,27 @@ export function SwipeCard({ card, isTop, depth, exit, onSwipe, onDelete }: Props
           )}
         </div>
 
+        {card.forms && (
+          <div className="verb-forms">
+            <div className="verb-tenses">
+              {card.forms.length > 1 && card.forms.map((t, i) => (
+                <button key={t.name} className={i === tense ? 'on' : ''} aria-pressed={i === tense} onClick={() => { onTense(i); playFrench(speechText(card, i), false); }}>
+                  {t.name}
+                </button>
+              ))}
+            </div>
+            <p className="verb-use">{card.forms[tense].use}</p>
+            <ul>
+              {card.forms[tense].rows.map(r => (
+                <li key={r.fr}><b>{r.fr}</b><span>{r.easy}</span></li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <dl className="details">
-          <dt>Easy pronunciation</dt>
-          <dd className="easy">{card.easy || '—'}</dd>
+          {!card.forms && <dt>Easy pronunciation</dt>}
+          {!card.forms && <dd className="easy">{card.easy || '—'}</dd>}
           <dt>When to use</dt>
           <dd>{card.when || '—'}</dd>
         </dl>

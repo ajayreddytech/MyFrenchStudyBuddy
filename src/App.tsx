@@ -10,7 +10,7 @@ import { TestPanel, type Skill } from './components/TestPanel';
 import { TestPicker } from './components/TestPicker';
 import { builtInLessons, toLessons, type Lesson } from './data';
 import { useUploadedBooks } from './books';
-import { HIDDEN_BOOKS, useShowHidden } from './hiddenBooks';
+import { HIDDEN_BOOKS, useRevealedBooks } from './hiddenBooks';
 
 type View =
   | { kind: 'home' }
@@ -55,11 +55,11 @@ export default function App() {
     () => [...builtInLessons, ...toLessons(uploaded.flatMap(b => b.lessons))],
     [uploaded],
   );
-  // Hidden books leave the shelf, the counts and the tests until Settings turns them on.
-  const [showHidden, setShowHidden] = useShowHidden();
+  // Hidden books leave the shelf, the counts and the tests until the learner reveals them in the menu.
+  const [revealed, setRevealed] = useRevealedBooks();
   const shownLessons = useMemo(
-    () => (showHidden ? allLessons : allLessons.filter(l => !HIDDEN_BOOKS.includes(l.book))),
-    [allLessons, showHidden],
+    () => allLessons.filter(l => !HIDDEN_BOOKS.includes(l.book) || revealed.includes(l.book)),
+    [allLessons, revealed],
   );
   // Everything the learner has learned, for the schedule and revision: every book (hidden ones too) and every added word.
   // Nothing learned is left out, so no card is lost from review.
@@ -124,8 +124,8 @@ export default function App() {
         onOpenLesson={id => setView({ kind: 'lesson', lessonId: id })}
         onPickTest={() => setView({ kind: 'pick', back: { kind: 'home' } })}
         onLogout={logout}
-        showHidden={showHidden}
-        onShowHidden={setShowHidden}
+        hiddenBooks={HIDDEN_BOOKS.map(book => ({ book, shown: revealed.includes(book) }))}
+        onRevealBook={setRevealed}
       />
     );
   }

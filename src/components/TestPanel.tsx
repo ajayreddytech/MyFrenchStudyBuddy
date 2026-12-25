@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Card } from '../data';
 import { playFrench } from '../speech';
+import { testCard } from '../verbForms';
 import { SpeakerIcon, MicIcon, StopIcon } from './Icons';
 import { SpeechRecognitionAPI } from './AskBox';
 
@@ -35,7 +36,8 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 // Builds the questions for the chosen skills, using the cards in scope.
-function buildQuestions(cards: Card[], skills: Skill[]): Question[] {
+function buildQuestions(allCards: Card[], skills: Skill[]): Question[] {
+  const cards = allCards.map(testCard);
   const out: Question[] = [];
   for (const skill of skills) {
     const picked = shuffle(cards).slice(0, PER_SKILL);

@@ -10,7 +10,7 @@ export function SignIn() {
     <div className="signin">
       <div className="signin-card">
         <div className="logo">🇫🇷</div>
-        <h1>ALF-1 French Cards</h1>
+        <h1>French Flashcards</h1>
         <p className="muted">Learn your lessons card by card. Your progress is saved to your account.</p>
         <button
           className="btn primary wide"

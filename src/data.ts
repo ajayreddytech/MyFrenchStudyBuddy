@@ -1,4 +1,5 @@
 import raw from './data/alf1.json';
+import type { VerbTense } from './verbForms';
 
 export interface Card {
   id: string;
@@ -9,6 +10,7 @@ export interface Card {
   ipa: string;
   memo?: string; // A short memory sentence that shows how the word is used. Shown small at the bottom of the card.
   emoji?: string; // A picture for the word: one emoji, or an image URL. Shown beside the word on the card.
+  forms?: VerbTense[]; // Verb cards only: every form of the verb, stacked by tense.
   lessonId: string;
   lessonLabel: string;
 }
