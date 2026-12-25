@@ -125,7 +125,8 @@ export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson,
 
   // Spaced repetition (today, or a missed day) opens as the same card deck as a lesson. Got It saves that
   // card's one due review, so a missed review is never skipped: it stays on the list until it is done.
-  if (revising === 'space' || typeof revising === 'object') {
+  // typeof null is 'object', so the null check is needed: with nothing open, this must NOT show the deck.
+  if (revising === 'space' || (revising !== null && typeof revising === 'object')) {
     // Still loading: the Back to Home button stays, so the learner is never stuck on the spinner.
     if (!ready) return (
       <div className="lesson-page">
