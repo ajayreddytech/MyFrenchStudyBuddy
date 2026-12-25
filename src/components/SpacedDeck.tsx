@@ -89,7 +89,11 @@ export function SpacedDeck({ uid, title, label, summary, emptyText, items, onClo
       if (e.repeat) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest?.('.ask, input, textarea, [contenteditable="true"]')) return;
-      if (e.key === 'ArrowLeft') {
+      if (e.key === 'Escape') {
+        // Esc leaves the deck. Cards not yet done stay due and come back next time.
+        e.preventDefault();
+        onClose();
+      } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         decide('undo');
       } else if (e.key === 'ArrowRight' || e.key === 'Enter') {
