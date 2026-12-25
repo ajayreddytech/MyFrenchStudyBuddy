@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { collection, doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db, firebaseEnabled } from './firebase';
 import type { Card, Lesson } from './data';
 import type { ProgressMap } from './progress';
@@ -23,6 +23,7 @@ type NewEntry = Omit<LearnEntry, 'id' | 'at'>;
 interface LogStore {
   subscribe(uid: string, cb: (entries: LearnEntry[]) => void): () => void;
   add(uid: string, entry: LearnEntry): Promise<void>;
+  remove(uid: string, id: string): Promise<void>;
 }
 
 // ---- Firestore (saved per Google account) ----
@@ -37,6 +38,9 @@ const firestoreStore: LogStore = {
   async add(uid, entry) {
     const { id, ...data } = entry;
     await setDoc(doc(db!, 'users', uid, 'learnLog', id), data);
+  },
+  async remove(uid, id) {
+    await deleteDoc(doc(db!, 'users', uid, 'learnLog', id));
   },
 };
 
@@ -64,6 +68,11 @@ const localStore: LogStore = {
   },
   async add(uid, entry) {
     const entries = [...readLocal(uid), entry].slice(-MAX_LOCAL);
+    localStorage.setItem(localKey(uid), JSON.stringify(entries));
+    listeners.get(uid)?.forEach(cb => cb(entries));
+  },
+  async remove(uid, id) {
+    const entries = readLocal(uid).filter(e => e.id !== id);
     localStorage.setItem(localKey(uid), JSON.stringify(entries));
     listeners.get(uid)?.forEach(cb => cb(entries));
   },
@@ -120,6 +129,18 @@ export function openCycles(entries: LearnEntry[], startAt: number): Map<string, 
 // Writes one entry with the current time.
 export function addLearnEntry(uid: string, entry: NewEntry) {
   return logStore.add(uid, { ...entry, id: newId(), at: Date.now() }).catch(console.error);
+}
+
+// Writes one entry and returns its id, so it can be taken back with removeLearnEntry. Rejects if the save fails.
+export async function recordLearnEntry(uid: string, entry: NewEntry): Promise<string> {
+  const full: LearnEntry = { ...entry, id: newId(), at: Date.now() };
+  await logStore.add(uid, full);
+  return full.id;
+}
+
+// Takes one entry back out of the log (used by Undo on a spaced repetition review).
+export function removeLearnEntry(uid: string, id: string) {
+  return logStore.remove(uid, id).catch(console.error);
 }
 
 // Every entry for this learner, updated live, plus whether it has loaded yet.

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { AppUser } from '../auth';
-import type { Card, Lesson } from '../data';
+import type { Lesson } from '../data';
 import { activeCards, bookKey, lessonKey, progressStore } from '../progress';
 import { useProgressState } from '../useProgress';
 import { UploadBook } from './UploadBook';
@@ -8,6 +8,7 @@ import { RevealBooks } from './RevealBooks';
 import { ProfileMenu } from './ProfileMenu';
 import { RevisionPanel } from './RevisionPanel';
 import { addLearnEntry, learnedIds, useLearnLogState } from '../learnLog';
+import { SpacedDeck } from './SpacedDeck';
 import { periodRange, revisionFor } from '../revision';
 import { spacedDue, type ReviseKind } from '../spaced';
 
@@ -122,15 +123,30 @@ export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson,
     setConfirmReset(false);
   };
 
-  // Got It on a spaced repetition card records that card's one due review. The next review is then counted
-  // from today, so a missed review is never skipped: it stays on the list until it is done.
-  const markReviewed = (card: Card) => {
-    const item = pending.find(d => d.card.id === card.id);
-    if (!item) return;
-    addLearnEntry(user.uid, { kind: 'review', lessonId: card.lessonId, cardId: card.id, stage: item.step }).catch(() =>
-      setNotice(`Could not save the review of "${card.fr}". It will show again. Check your connection.`),
+  // Spaced repetition (today, or a missed day) opens as the same card deck as a lesson. Got It saves that
+  // card's one due review, so a missed review is never skipped: it stays on the list until it is done.
+  if (revising === 'space' || typeof revising === 'object') {
+    if (!ready) return <div className="splash"><div className="spinner" /></div>;
+    const missedDay = revising !== null && typeof revising === 'object' ? revising.missedDay : null;
+    const items = missedDay === null ? dueToday : pending.filter(d => d.dueDay === missedDay);
+    const n = items.length;
+    return (
+      <SpacedDeck
+        key={missedDay ?? 'today'}
+        uid={user.uid}
+        title={REVISION_TITLES.space}
+        label={missedDay === null ? 'Due today' : `Overdue · due ${dayLabel(missedDay)}`}
+        summary={missedDay === null
+          ? `${n} ${n === 1 ? 'card' : 'cards'} due today${missedDays.length ? ` · ${missedDays.length} missed ${missedDays.length === 1 ? 'day' : 'days'}: see the buttons in the menu` : ''}`
+          : `${n} ${n === 1 ? 'card was' : 'cards were'} due on this day and not yet reviewed`}
+        emptyText={missedDay === null
+          ? 'No cards are due today. Cards you learn come back here the same day, then the next day, then on day 2, 4, 8, 16, 32 and so on.'
+          : 'Every card for this day is done.'}
+        items={items}
+        onClose={() => setRevising(null)}
+      />
     );
-  };
+  }
 
   const tiles = [
     { label: 'Books', done: doneBooks, total: books.length },
@@ -289,41 +305,7 @@ export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson,
         <span className="muted small">Tap a book to open it. Hold it to hide it.</span>
       </footer>
 
-      {revising === 'space' && (
-        <RevisionPanel
-          title={REVISION_TITLES.space}
-          label="Due today"
-          summary={!ready
-            ? 'Loading your history…'
-            : `${dueToday.length} ${dueToday.length === 1 ? 'card' : 'cards'} due today${missedDays.length ? ` · ${missedDays.length} missed ${missedDays.length === 1 ? 'day' : 'days'}: see the buttons in the menu` : ''}`}
-          emptyText={ready ? "No cards are due today. Cards you learn come back here the same day, then the next day, then on day 2, 4, 8, 16, 32 and so on." : "Loading your learning history. Try again in a moment."}
-          cards={dueToday.map(d => d.card)}
-          lessons={[]}
-          onGotIt={markReviewed}
-          onClose={() => setRevising(null)}
-        />
-      )}
-
-      {revising && typeof revising === 'object' && (() => {
-        // A missed day: the cards that were due on that day and are still not reviewed.
-        const items = pending.filter(d => d.dueDay === revising.missedDay);
-        return (
-          <RevisionPanel
-            title={REVISION_TITLES.space}
-            label={`Overdue · due ${dayLabel(revising.missedDay)}`}
-            summary={items.length
-              ? `${items.length} ${items.length === 1 ? 'card was' : 'cards were'} due on this day and not yet reviewed`
-              : 'Every card for this day is done.'}
-            emptyText="Every card for this day is done."
-            cards={items.map(d => d.card)}
-            lessons={[]}
-            onGotIt={markReviewed}
-            onClose={() => setRevising(null)}
-          />
-        );
-      })()}
-
-      {revising && typeof revising === 'string' && revising !== 'space' && (() => {
+      {revising && typeof revising === 'string' && (() => {
         const r = revisionFor(revising, learnLog, scheduleLessons, progress);
         return (
           <RevisionPanel
