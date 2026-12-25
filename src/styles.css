@@ -307,6 +307,10 @@ body {
 
 /* Whole-card tapping */
 .book-cover, .lesson-card { cursor: pointer; outline: none; }
+/* Holding a book hides it: no text selection or phone pop-up while holding, and it shrinks a little. */
+.book-cover { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.book-cover:active { transform: scale(0.97); transition: transform 0.5s ease; }
+.hidden-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .book-cover:focus-visible, .lesson-card:focus-visible { box-shadow: 0 0 0 2px var(--accent-2); }
 .cover-open { display: inline-block; text-align: center; }
 .stop-click { display: inline-flex; }

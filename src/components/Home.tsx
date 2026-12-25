@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { AppUser } from '../auth';
 import type { Card, Lesson } from '../data';
 import { activeCards, bookKey, lessonKey, progressStore } from '../progress';
@@ -34,8 +34,8 @@ interface Props {
   onOpenLesson: (lessonId: string) => void;
   onPickTest: () => void;
   onLogout: () => Promise<void>;
-  hiddenBooks: { book: string; shown: boolean }[]; // books hidden from the shelf, and which the learner has revealed
-  onRevealBook: (book: string, on: boolean) => void;
+  bookChoices: { book: string; shown: boolean }[]; // every book, and whether it is on the shelf
+  onShowBook: (book: string, on: boolean) => void;
 }
 
 type Filter = 'active' | 'completed' | 'all';
@@ -52,7 +52,11 @@ const pct = (part: number, total: number) => (total ? Math.round((part / total) 
 const SHOW_CARD_TILE = false;
 const SHOW_CONTINUE = false;
 
-export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson, onPickTest, onLogout, hiddenBooks, onRevealBook }: Props) {
+// Hold a book this long (ms) to hide it. Moving further than HOLD_MOVE px means scrolling, not holding.
+const HOLD_MS = 600;
+const HOLD_MOVE = 10;
+
+export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson, onPickTest, onLogout, bookChoices, onShowBook }: Props) {
   const { map: progress, loaded: progressLoaded } = useProgressState(user.uid);
   const { entries: learnLog, loaded: logLoaded } = useLearnLogState(user.uid);
   const [filter, setFilter] = useState<Filter>('active');
@@ -61,6 +65,31 @@ export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson,
   const [uploading, setUploading] = useState(false);
   const [revising, setRevising] = useState<Opened | null>(null);
   const [notice, setNotice] = useState('');
+  const [justHidden, setJustHidden] = useState(''); // the book just hidden by holding it, for the Undo message
+
+  // Hold a book to hide it. `held` stops the end of the hold from also opening a book.
+  const hold = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const held = useRef(false);
+  const endHold = () => {
+    if (hold.current) window.clearTimeout(hold.current.timer);
+    hold.current = null;
+  };
+  const startHold = (e: PointerEvent, book: string) => {
+    endHold();
+    held.current = false;
+    if (e.button !== 0 || !e.isPrimary) return;
+    const timer = window.setTimeout(() => {
+      hold.current = null;
+      held.current = true;
+      onShowBook(book, false);
+      setJustHidden(book);
+    }, HOLD_MS);
+    hold.current = { timer, x: e.clientX, y: e.clientY };
+  };
+  const moveHold = (e: PointerEvent) => {
+    if (hold.current && Math.hypot(e.clientX - hold.current.x, e.clientY - hold.current.y) > HOLD_MOVE) endHold();
+  };
+  useEffect(() => endHold, []);
   // Every card whose review is due today or earlier and not yet done. Cards are grouped by the day they were due.
   const ready = progressLoaded && logLoaded;
   const pending = ready ? spacedDue(learnLog, scheduleLessons, progress) : [];
@@ -185,6 +214,12 @@ export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson,
       </div>
 
       {notice && <div className="banner">{notice}</div>}
+      {justHidden && (
+        <div className="banner hidden-note" role="status">
+          <span>"{justHidden}" is hidden. To show it again, open the menu and choose Reveal hidden books.</span>
+          <button className="btn ghost small" onClick={() => { onShowBook(justHidden, true); setJustHidden(''); }}>Undo</button>
+        </div>
+      )}
 
       <div className="shelf">
         {books
@@ -204,7 +239,13 @@ export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson,
                 className={`book-cover${done ? ' is-done' : ''}`}
                 role="button"
                 tabIndex={0}
-                onClick={() => onOpenBook(book)}
+                onClick={() => { if (!held.current) onOpenBook(book); }}
+                onPointerDown={e => startHold(e, book)}
+                onPointerMove={moveHold}
+                onPointerUp={endHold}
+                onPointerLeave={endHold}
+                onPointerCancel={endHold}
+                onContextMenu={e => { if (hold.current) e.preventDefault(); }}
                 onKeyDown={e => { if (e.key === 'Enter') onOpenBook(book); }}
               >
                 <div className="cover-spine" />
@@ -231,7 +272,7 @@ export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson,
 
       {books.every(b => !visible(progress[bookKey(b)] === 'done')) && (
         <div className="empty">
-          {filter === 'completed' ? 'No completed books yet. Finish a book and it will appear here.' : 'Every book is done. 🎉'}
+          {books.length === 0 ? 'Every book is hidden. Open the menu and choose Reveal hidden books.' : filter === 'completed' ? 'No completed books yet. Finish a book and it will appear here.' : 'Every book is done. 🎉'}
         </div>
       )}
 
@@ -245,7 +286,7 @@ export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson,
         ) : (
           <button className="link-btn" onClick={() => setConfirmReset(true)}>Reset Everything</button>
         )}
-        <span className="muted small">Tap a book to open it</span>
+        <span className="muted small">Tap a book to open it. Hold it to hide it.</span>
       </footer>
 
       {revising === 'space' && (
@@ -299,9 +340,9 @@ export function Home({ user, lessons, scheduleLessons, onOpenBook, onOpenLesson,
 
       {revealOpen && (
         <RevealBooks
-          books={hiddenBooks}
+          books={bookChoices}
           lessons={scheduleLessons}
-          onRevealBook={onRevealBook}
+          onShowBook={(book, on) => { onShowBook(book, on); setJustHidden(''); }}
           onClose={() => setRevealOpen(false)}
         />
       )}

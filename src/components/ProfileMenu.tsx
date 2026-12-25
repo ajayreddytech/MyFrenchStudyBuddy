@@ -8,7 +8,7 @@ interface Props {
   onTest: () => void;
   onRevise: (kind: ReviseKind | { missedDay: number }) => void;
   missedDays: { day: number; label: string }[]; // earlier days with spaced repetition cards not yet done
-  onRevealHidden: () => void; // opens the pop-up listing the hidden books
+  onRevealHidden: () => void; // opens the pop-up to show or hide books
 }
 
 // Day Revision is hidden from the menu (set to true to show it again). Its code is kept.
